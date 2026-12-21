@@ -1,0 +1,138 @@
+<!-- ================================================================
+     DELIVERY CHALLAN - Exact A4 format matching client requirement
+     UI presentation only. Zero business logic changed.
+     ================================================================ -->
+<div class="challan-doc">
+
+  <!-- ===== HEADER ===== -->
+  <div class="challan-header-row">
+    <div class="company-block">
+      <div class="company-name">JM LASER</div>
+      <div class="company-name" style="font-weight: 700; margin-top: 2px;">JM Engineering</div>
+      <div class="company-addr">Factory/Office: Sr. No.44/20, Gala no.7</div>
+      <div class="company-addr">Renuka Inds Estate, Darshana Properties, Narhe, Pune</div>
+      <div class="company-addr">E-Mail: amoldoundaj&#64;gmail.com</div>
+      <div class="company-addr">GSTIN/UIN: 27BLIPS3860G1ZR &middot; State: Maharashtra, Code: 27</div>
+    </div>
+    <div class="challan-title-block">
+      <div class="challan-title">DELIVERY CHALLAN</div>
+    </div>
+  </div>
+
+  <!-- ===== CUSTOMER + INFO TABLE ===== -->
+  <div class="info-section">
+    <!-- Customer Block (left) -->
+    <div class="customer-block">
+      <div class="customer-ms-label">M/S</div>
+      <div class="customer-name">{{ displayCustomer() }}</div>
+      @if (displayCustomerAddress()) {
+        <div class="customer-addr">{{ displayCustomerAddress() }}</div>
+      }
+      @if (job.customer?.mobile || job.customer_mobile) {
+        <div class="customer-addr">MOB={{ job.customer?.mobile || job.customer_mobile }}</div>
+      }
+    </div>
+
+    <!-- Info Table (right) -->
+    <div class="info-table-wrapper">
+      <table class="info-table">
+        <tbody>
+          <tr>
+            <td class="info-label">D.CHALLAN No.</td>
+            <td class="info-value">{{ displayChallanNumber() }}</td>
+          </tr>
+          <tr>
+            <td class="info-label">DATE</td>
+            <td class="info-value">{{ displayDate(job.challan_date) }}</td>
+          </tr>
+          <tr>
+            <td class="info-label">YOUR P.O No.</td>
+            <td class="info-value">{{ job.customer_po_no || '' }}</td>
+          </tr>
+          <tr>
+            <td class="info-label">DATE</td>
+            <td class="info-value">{{ displayDate(job.billing_date) }}</td>
+          </tr>
+          <tr>
+            <td class="info-label">TRANSPORT</td>
+            <td class="info-value">{{ job.transporter_name || '' }}</td>
+          </tr>
+          <tr>
+            <td class="info-label">L.R .No</td>
+            <td class="info-value">{{ job.lr_number || '' }}</td>
+          </tr>
+          <tr>
+            <td class="info-label">VEHICLE No.</td>
+            <td class="info-value">{{ job.vehicle_number || '' }}</td>
+          </tr>
+          <!-- Empty filler rows to match the physical print design exactly -->
+          <tr><td class="info-label">&nbsp;</td><td class="info-value"></td></tr>
+          <tr><td class="info-label">&nbsp;</td><td class="info-value"></td></tr>
+          <tr><td class="info-label">&nbsp;</td><td class="info-value"></td></tr>
+          <tr><td class="info-label">&nbsp;</td><td class="info-value"></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== ITEM TABLE ===== -->
+  <div class="items-wrapper">
+    <table class="item-table">
+      <thead>
+        <tr>
+          <th class="col-sr">Sr. No.</th>
+          <th class="col-desc">DESCRIPTION</th>
+          <th class="col-qty">Quantity</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (job.items?.length) {
+          @for (item of job.items!; track $index) {
+            <tr class="item-row">
+              <td class="col-sr td-center">{{ $index + 1 }}</td>
+              <td class="col-desc">
+                <div class="desc-main">{{ item.description }}</div>
+                @if (item.material_details) {
+                  <div class="desc-sub">{{ item.material_details }}</div>
+                }
+                @if ($last && job.challan_remarks) {
+                  <div class="desc-sub">{{ job.challan_remarks }}</div>
+                }
+              </td>
+              <td class="col-qty td-center">{{ item.quantity }} {{ item.unit || 'NOS' }}</td>
+            </tr>
+          }
+        } @else {
+          <tr class="item-row">
+            <td class="col-sr td-center">1</td>
+            <td class="col-desc">
+              <div class="desc-main">{{ displayDescription() }}</div>
+              @if (job.challan_remarks) {
+                <div class="desc-sub">{{ job.challan_remarks }}</div>
+              }
+            </td>
+            <td class="col-qty td-center">{{ displayQuantity() }}</td>
+          </tr>
+        }
+        <!-- Spacer row to push footer down and draw vertical lines all the way to bottom -->
+        <tr class="spacer-row">
+          <td class="col-sr"></td>
+          <td class="col-desc"></td>
+          <td class="col-qty"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ===== FOOTER ===== -->
+  <div class="challan-footer">
+    <div class="footer-sig-row">
+      <div class="sig-left">RECEIVER'S SIGNATURE</div>
+      <div class="sig-right">for JM LASER</div>
+    </div>
+    <div class="footer-thankyou">
+      THANK YOU FOR YOUR BUSINESS
+    </div>
+  </div>
+
+</div>
