@@ -752,6 +752,10 @@ async function mergeJobCards(body, reqUser) {
     await billingService.applyCustomerAdvancesToInvoice(customer.id, invoice.id, { transaction });
     await billingService.recalculateCustomerOutstanding(customer.id, { transaction });
 
+    if (payload.invoiceType === 'Tax Invoice') {
+      await markUnbilledJobCardPartsInvoiced(jobs.map((job) => job.id), invoice, transaction);
+    }
+
     await transaction.commit();
     const adminNotificationService = require('./adminNotification.service');
     if (payload.invoiceType === 'Tax Invoice') {
@@ -792,6 +796,37 @@ async function attachSingleJobInvoiceDocuments({ invoice, jobCard, transaction }
     }],
     items,
     invoiceDate: invoice.invoice_date || todayDateOnly(),
+    transaction,
+  });
+
+  if (invoice.invoice_type === 'Tax Invoice') {
+    await markUnbilledJobCardPartsInvoiced([jobCard.id], invoice, transaction);
+  }
+}
+
+async function markUnbilledJobCardPartsInvoiced(jobIds, invoice, transaction) {
+  if (!Array.isArray(jobIds) || !jobIds.length || invoice?.invoice_type !== 'Tax Invoice') {
+    return;
+  }
+  await JobCardPart.update({
+    tax_invoice_id: invoice.id,
+    billing_status: BILLING_STATUS.FULLY_INVOICED,
+  }, {
+    where: {
+      job_card_id: { [Op.in]: jobIds },
+      tax_invoice_id: null,
+    },
+    transaction,
+  });
+  await JobCardPart.update({
+    status: 'Dispatch',
+    dispatch_status: 'ready_for_dispatch',
+  }, {
+    where: {
+      job_card_id: { [Op.in]: jobIds },
+      tax_invoice_id: invoice.id,
+      status: { [Op.notIn]: ['Dispatch', 'Completed'] },
+    },
     transaction,
   });
 }
@@ -927,6 +962,10 @@ async function combineInvoices(invoiceIds, reqUser) {
     await InvoiceItem.destroy({ where: { invoice_id: { [Op.in]: ids } }, transaction });
     await InvoiceJobCard.destroy({ where: { invoice_id: { [Op.in]: ids } }, transaction });
     await Invoice.destroy({ where: { id: { [Op.in]: ids } }, transaction });
+
+    if (payload.invoiceType === 'Tax Invoice') {
+      await markUnbilledJobCardPartsInvoiced(jobs.map((job) => job.id), invoice, transaction);
+    }
 
     await transaction.commit();
     return created;
