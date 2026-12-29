@@ -4,7 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../../../core/services/api.service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { NotificationService } from '../../../../core/services/notification.service';
+import { isAdminRole } from '../../../../core/constants/role.constants';
 import { QuotationItem, QuotationPayload, QuotationService, ReportCalculation } from '../../quotation.service';
 
 interface CustomerOption {
@@ -365,6 +367,25 @@ interface UploadedReportRow {
               <input type="number" min="0" step="0.01" [(ngModel)]="extraAmount" name="extraAmount" [disabled]="locked()"
                      class="w-32 px-2 py-1.5 rounded-lg border border-gray-200 text-right outline-none focus:border-emerald-500">
             </div>
+            <div *ngIf="quotationId && (isAdmin() || adjustmentAmount !== 0)" class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-700">Admin Price Adjustment (+ / -)</span>
+                <input type="number" step="0.01" [(ngModel)]="adjustmentAmount" name="adjustmentAmount"
+                       [disabled]="!isAdmin()"
+                       class="w-32 px-2 py-1 rounded-lg border border-gray-200 bg-white text-right text-xs outline-none focus:border-emerald-500"
+                       placeholder="e.g. 500 or -200">
+              </div>
+              <div *ngIf="isAdmin()" class="flex items-center gap-2">
+                <input type="text" [(ngModel)]="adjustmentReason" name="adjustmentReason"
+                       class="flex-1 px-2 py-1 rounded-lg border border-gray-200 bg-white text-xs outline-none focus:border-emerald-500"
+                       placeholder="Reason (e.g. Powder coating added / discount)">
+                <button type="button" (click)="applyAdjustment()" [disabled]="adjusting()"
+                        class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50">
+                  {{ adjusting() ? 'Saving...' : 'Apply' }}
+                </button>
+              </div>
+              <p *ngIf="!isAdmin() && adjustmentReason" class="text-[11px] text-slate-600">Reason: {{ adjustmentReason }}</p>
+            </div>
             <div *ngIf="intraState()" class="flex justify-between"><span>SGST 9%</span><span>₹{{ halfTax() | number:'1.2-2' }}</span></div>
             <div *ngIf="intraState()" class="flex justify-between"><span>CGST 9%</span><span>₹{{ halfTax() | number:'1.2-2' }}</span></div>
             <div *ngIf="!intraState()" class="flex justify-between"><span>IGST 18%</span><span>₹{{ taxAmount() | number:'1.2-2' }}</span></div>
@@ -398,6 +419,7 @@ export class QuotationFormComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly quotationsApi = inject(QuotationService);
   private readonly notification = inject(NotificationService);
 
@@ -433,6 +455,9 @@ export class QuotationFormComponent implements OnInit, OnDestroy {
   notes = '';
   terms = '';
   extraAmount = 0;
+  adjustmentAmount = 0;
+  adjustmentReason = '';
+  adjusting = signal(false);
   items: QuotationItem[] = [{ particular: '', quantity: 1, unit: 'SET', rate: 0 }];
 
   ngOnInit() {
@@ -884,8 +909,12 @@ export class QuotationFormComponent implements OnInit, OnDestroy {
     return Math.round(this.items.reduce((sum, item) => sum + this.lineAmount(item), 0) * 100) / 100;
   }
 
+  isAdmin() {
+    return isAdminRole(this.auth.currentUser());
+  }
+
   taxAmount() {
-    const base = this.taxable() + (Number(this.extraAmount) || 0);
+    const base = this.taxable() + (Number(this.extraAmount) || 0) + (Number(this.adjustmentAmount) || 0);
     return Math.round(base * 18) / 100;
   }
 
@@ -900,13 +929,37 @@ export class QuotationFormComponent implements OnInit, OnDestroy {
   }
 
   grandTotal() {
-    const exact = this.taxable() + (Number(this.extraAmount) || 0) + this.taxAmount();
+    const exact = this.taxable() + (Number(this.extraAmount) || 0) + (Number(this.adjustmentAmount) || 0) + this.taxAmount();
     return Math.round(exact);
   }
 
   roundOff() {
-    const exact = this.taxable() + (Number(this.extraAmount) || 0) + this.taxAmount();
+    const exact = this.taxable() + (Number(this.extraAmount) || 0) + (Number(this.adjustmentAmount) || 0) + this.taxAmount();
     return Math.round((this.grandTotal() - exact) * 100) / 100;
+  }
+
+  applyAdjustment() {
+    if (!this.quotationId || this.adjusting()) return;
+    const amount = Number(this.adjustmentAmount);
+    if (!Number.isFinite(amount)) {
+      this.notification.error('Enter a valid adjustment amount.');
+      return;
+    }
+    this.adjusting.set(true);
+    this.quotationsApi.adjustAmount(this.quotationId, {
+      adjustment_amount: amount,
+      adjustment_reason: this.adjustmentReason.trim() || undefined,
+    }).subscribe({
+      next: (quotation) => {
+        this.adjusting.set(false);
+        this.applyQuotation(quotation);
+        this.notification.success('Quotation adjustment applied.');
+      },
+      error: (err) => {
+        this.adjusting.set(false);
+        this.notification.error(err?.error?.error || 'Failed to apply adjustment.');
+      },
+    });
   }
 
   save() {
@@ -988,6 +1041,8 @@ export class QuotationFormComponent implements OnInit, OnDestroy {
     notes: string;
     terms_and_conditions: string;
     extra_amount: number;
+    adjustment_amount?: number;
+    adjustment_reason?: string;
     items: QuotationItem[];
     reports?: any[];
     job_card_id?: number | null;
@@ -1018,6 +1073,8 @@ export class QuotationFormComponent implements OnInit, OnDestroy {
     this.notes = quotation.notes || '';
     this.terms = quotation.terms_and_conditions || '';
     this.extraAmount = Number(quotation.extra_amount) || 0;
+    this.adjustmentAmount = Number(quotation.adjustment_amount) || 0;
+    this.adjustmentReason = quotation.adjustment_reason || '';
     this.bendingCost = Number(quotation.bending_cost) || 0;
 
     this.items = (quotation.items || []).map((item, idx) => ({

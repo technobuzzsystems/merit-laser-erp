@@ -46,10 +46,14 @@ function gstStateCode(gstNumber) {
   return value.slice(0, 2);
 }
 
-function calculateTotals(items, extraAmount, customerGstNumber) {
+function calculateTotals(items, extraAmount, customerGstNumber, adjustmentAmount = 0) {
   const taxable = roundMoney(items.reduce((sum, item) => sum + item.amount, 0));
   const extra = roundMoney(extraAmount);
-  const base = roundMoney(taxable + extra);
+  const adjustment = roundMoney(adjustmentAmount);
+  const base = roundMoney(taxable + extra + adjustment);
+  if (base < 0) {
+    throw new Error('Adjusted quotation total cannot be negative');
+  }
   const taxAmount = roundMoney((base * TAX_RATE) / 100);
   const customerState = gstStateCode(customerGstNumber);
   const intraState = !customerState || customerState === COMPANY_GSTIN_STATE;
@@ -71,6 +75,7 @@ function calculateTotals(items, extraAmount, customerGstNumber) {
   return {
     taxable_amount: taxable,
     extra_amount: extra,
+    adjustment_amount: adjustment,
     tax_rate_pct: TAX_RATE,
     cgst_amount: cgst,
     sgst_amount: sgst,
@@ -237,6 +242,8 @@ function formatQuotation(quotation) {
     customer_address: plain.customer_address || '',
     customer_gst_number: plain.customer_gst_number || '',
     status: plain.status,
+    adjustment_amount: money(plain.adjustment_amount || 0),
+    adjustment_reason: plain.adjustment_reason || '',
     payment_terms: plain.payment_terms || '',
     notes: plain.notes || '',
     terms_and_conditions: plain.terms_and_conditions || '',
@@ -419,7 +426,7 @@ async function update(id, data) {
       { allowNullCustomer: Boolean(quotation.inquiry_id && !quotation.customer_id) }
     );
     const items = normalizeItems(data.items);
-    const totals = calculateTotals(items, header.extra_amount, header.customer_gst_number);
+    const totals = calculateTotals(items, header.extra_amount, header.customer_gst_number, quotation.adjustment_amount || 0);
     const reportSummary = summarizeReportMetrics(items, data);
 
     if (header.customer_id) {
@@ -454,6 +461,29 @@ async function updateStatus(id, status) {
   const quotation = await Quotation.findByPk(id);
   if (!quotation) return null;
   await quotation.update({ status });
+  const updated = await Quotation.findByPk(id, { include: detailInclude });
+  return formatQuotation(updated);
+}
+
+async function adjustAmount(id, data) {
+  const quotation = await Quotation.findByPk(id, { include: detailInclude });
+  if (!quotation) return null;
+  const adjustmentAmount = Number(data?.adjustment_amount);
+  if (!Number.isFinite(adjustmentAmount)) {
+    throw new Error('Valid adjustment amount is required');
+  }
+  const adjustmentReason = String(data?.adjustment_reason || '').trim() || null;
+  const items = (quotation.items || []).map((item) => ({ amount: money(item.amount) }));
+  const totals = calculateTotals(
+    items,
+    quotation.extra_amount || 0,
+    quotation.customer_gst_number,
+    adjustmentAmount
+  );
+  await quotation.update({
+    ...totals,
+    adjustment_reason: adjustmentReason,
+  });
   const updated = await Quotation.findByPk(id, { include: detailInclude });
   return formatQuotation(updated);
 }
@@ -1147,6 +1177,7 @@ module.exports = {
   create,
   update,
   updateStatus,
+  adjustAmount,
   remove,
   defaults,
   searchJobCards,

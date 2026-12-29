@@ -1,4 +1,4 @@
-const { JobCard, JobCardProcess, JobCardAttachment, JobCardPart, Customer, Drawing, ProductionReport, Quotation, User, Role, Permission, Invoice, MaterialMaster, MaterialSubCategory, JobCardSubCategory, JobCardStopLog, JobCardStageLog, QCInspection, SheetStockLedger, CustomerSheetStockLedger, JobCardReworkOrder } = require('../models');
+const { JobCard, JobCardProcess, JobCardAttachment, JobCardPart, JobCardPartProcess, Customer, Drawing, ProductionReport, Quotation, User, Role, Permission, Invoice, MaterialMaster, MaterialSubCategory, JobCardSubCategory, JobCardStopLog, JobCardStageLog, QCInspection, SheetStockLedger, CustomerSheetStockLedger, JobCardReworkOrder } = require('../models');
 const jobCardPartService = require('./jobCardPart.service');
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
@@ -592,7 +592,12 @@ function detailIncludes() {
       include: [{ model: User, as: 'uploadedByUser', attributes: ['id', 'full_name'] }],
     },
     { model: ProductionReport, as: 'productionReport', attributes: ['id', 'job_card_id', 'material_name', 'utilization_rate', 'scrap_rate', 'cut_length_m', 'punch_num', 'sheet_size', 'cutting_size', 'thickness', 'num_of_sheets', 'total_time_seconds', 'parsed_payload', 'original_filename', 'source_file_path', 'attachment_id', 'created_at'] },
-    { model: JobCardPart, as: 'parts', required: false },
+    {
+      model: JobCardPart,
+      as: 'parts',
+      required: false,
+      include: [{ model: JobCardPartProcess, as: 'extraProcesses', required: false }],
+    },
     { model: Quotation, as: 'quotation', attributes: ['id', 'quotation_number', 'status', 'inquiry_id', 'customer_id'], required: false },
     ...assignmentIncludes(),
   ];

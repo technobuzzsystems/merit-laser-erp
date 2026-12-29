@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { PartWorkflowStage, WorkflowPart } from '../../services/part-workflow.service';
+import { AuthService } from '../../../../core/services/auth.service';
+import { PartProcessItem, PartWorkflowStage, WorkflowPart } from '../../services/part-workflow.service';
+import { PartFlowModalComponent, FlowTargetPart } from '../part-flow-modal/part-flow-modal.component';
 import { resolveFileUrl } from '../../../../core/utils/file-url.util';
 
 interface JobCardPartGroup {
@@ -16,7 +18,7 @@ interface JobCardPartGroup {
 @Component({
   selector: 'app-part-workflow-table',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, PartFlowModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
@@ -105,10 +107,32 @@ interface JobCardPartGroup {
                           @if (stage() === 'dispatch' && part.challan_number) {
                             <span class="text-[11px] text-emerald-700 font-semibold">Challan: {{ part.challan_number }}</span>
                           }
+                          @if (part.extraProcesses?.length) {
+                            <div class="flex flex-wrap gap-1 mt-0.5">
+                              @for (proc of part.extraProcesses; track proc.id || $index) {
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold"
+                                      [ngClass]="{
+                                        'bg-emerald-50 text-emerald-700 border-emerald-200': proc.status === 'Completed',
+                                        'bg-amber-50 text-amber-800 border-amber-200': proc.status === 'In Progress',
+                                        'bg-slate-50 text-slate-600 border-slate-200': proc.status !== 'Completed' && proc.status !== 'In Progress'
+                                      }">
+                                  <span>{{ proc.status === 'Completed' ? '✓' : (proc.status === 'In Progress' ? '●' : '○') }}</span>
+                                  <span>{{ proc.process_name }}</span>
+                                </span>
+                              }
+                            </div>
+                          }
                         </div>
                       </td>
                       <td class="px-6 py-3.5 align-middle text-right">
                         <div class="flex items-center justify-end gap-2">
+                          @if (canChangeFlow() && part.status !== 'Completed') {
+                            <button type="button"
+                                    (click)="openFlowModal(part)"
+                                    class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition-all">
+                              Flow{{ part.extraProcesses?.length ? ' (' + part.extraProcesses!.length + ')' : '' }}
+                            </button>
+                          }
                           @if (canManage()) {
                             @for (btn of actionsFor(part); track btn.action) {
                               <button type="button"
@@ -147,16 +171,26 @@ interface JobCardPartGroup {
         </div>
       </div>
     }
+
+    @if (flowTargetPart(); as target) {
+      <app-part-flow-modal [part]="target"
+                           (closed)="flowTargetPart.set(null)"
+                           (saved)="onFlowSaved(target, $event)">
+      </app-part-flow-modal>
+    }
   `,
 })
 export class PartWorkflowTableComponent {
+  private readonly auth = inject(AuthService);
   readonly parts = input.required<WorkflowPart[]>();
   readonly stage = input.required<PartWorkflowStage>();
   readonly tab = input.required<string>();
   readonly canManage = input(true);
   readonly actionLoading = input(false);
   readonly action = output<{ part: WorkflowPart; action: string }>();
+  readonly flowSaved = output<void>();
   readonly zoomedPreviewUrl = signal<string | null>(null);
+  readonly flowTargetPart = signal<FlowTargetPart | null>(null);
   readonly collapsedGroups = signal<Record<number, boolean>>({});
 
   readonly groupedParts = computed<JobCardPartGroup[]>(() => {
@@ -217,6 +251,14 @@ export class PartWorkflowTableComponent {
         { action: 'reject_bending_qc', label: 'Reject', className: 'bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100' },
       ];
     }
+    if (stage === 'extra-processes' && part.status === 'Extra Processes') {
+      const active = (part.extraProcesses || []).find((p) => p.status !== 'Completed');
+      if (!active) return [];
+      if (active.status === 'Pending') {
+        return [{ action: 'start_extra_process', label: `Start ${active.process_name}`, className: 'bg-indigo-600 hover:bg-indigo-500 text-white' }];
+      }
+      return [{ action: 'complete_extra_process', label: `Complete ${active.process_name}`, className: 'bg-emerald-600 hover:bg-emerald-500 text-white' }];
+    }
     if (stage === 'charges' && part.status === 'Charges') {
       return [
         { action: 'mark_charges', label: 'Add Charges', className: 'bg-amber-600 hover:bg-amber-500 text-white' },
@@ -240,7 +282,29 @@ export class PartWorkflowTableComponent {
     if (part.status === 'Bending' && part.bending_qc_status === 'in_progress') return 'Bending in progress';
     if (part.status === 'Bending' && part.bending_qc_status === 'rejected') return 'Bending rework';
     if (part.status === 'Cutting QC' && part.cutting_qc_status === 'rejected') return 'Cutting QC rejected';
+    if (part.status === 'Extra Processes') {
+      const active = (part.extraProcesses || []).find((p) => p.status !== 'Completed');
+      return active ? `${active.process_name} (${active.status})` : 'Extra Processes';
+    }
     return part.status;
+  }
+
+  canChangeFlow(): boolean {
+    return this.auth.hasPermission('production.part_flow.manage');
+  }
+
+  openFlowModal(part: WorkflowPart): void {
+    this.flowTargetPart.set(part);
+  }
+
+  onFlowSaved(part: WorkflowPart, updated: PartProcessItem[]): void {
+    part.extraProcesses = updated;
+    this.flowTargetPart.set(null);
+    this.flowSaved.emit();
+  }
+
+  extraFlowSummary(part: WorkflowPart): string {
+    return (part.extraProcesses || []).map((p) => p.process_name).join(' → ');
   }
 
   partRejectReason(part: WorkflowPart): string {

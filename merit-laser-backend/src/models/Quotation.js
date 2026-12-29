@@ -86,6 +86,15 @@ const Quotation = sequelize.define('Quotation', {
     allowNull: false,
     defaultValue: 0,
   },
+  adjustment_amount: {
+    type: DataTypes.DECIMAL(12, 2),
+    allowNull: false,
+    defaultValue: 0,
+  },
+  adjustment_reason: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   taxable_amount: {
     type: DataTypes.DECIMAL(12, 2),
     allowNull: false,

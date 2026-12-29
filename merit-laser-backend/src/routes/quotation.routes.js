@@ -3,7 +3,7 @@ const multer = require('multer');
 const path = require('path');
 const router = express.Router();
 const quotationController = require('../controllers/quotation.controller');
-const { authenticateToken, authorize } = require('../middleware/auth');
+const { authenticateToken, authorize, requireRole } = require('../middleware/auth');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -49,6 +49,7 @@ router.get('/:id', authorize('quotation.view'), quotationController.getById);
 router.post('/', authorize('quotation.create'), quotationController.create);
 router.put('/:id', authorize('quotation.edit'), quotationController.update);
 router.patch('/:id/status', authorize('quotation.edit', 'quotation.approve'), quotationController.updateStatus);
+router.patch('/:id/adjustment', requireRole(['Admin']), quotationController.adjustAmount);
 router.delete('/:id', authorize('quotation.delete'), quotationController.remove);
 
 module.exports = router;

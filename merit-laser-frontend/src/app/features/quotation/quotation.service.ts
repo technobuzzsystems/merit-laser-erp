@@ -50,6 +50,8 @@ export interface Quotation {
   notes: string;
   terms_and_conditions: string;
   extra_amount: number;
+  adjustment_amount?: number;
+  adjustment_reason?: string;
   taxable_amount: number;
   tax_rate_pct: number;
   cgst_amount: number;
@@ -265,6 +267,10 @@ export class QuotationService {
 
   setStatus(id: number, status: string) {
     return this.api.patch<Quotation>(`quotations/${id}/status`, { status });
+  }
+
+  adjustAmount(id: number, body: { adjustment_amount: number; adjustment_reason?: string }) {
+    return this.api.patch<Quotation>(`quotations/${id}/adjustment`, body);
   }
 
   remove(id: number) {

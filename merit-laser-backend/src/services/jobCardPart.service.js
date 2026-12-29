@@ -2,6 +2,7 @@ const { Op } = require('sequelize');
 const {
   JobCard,
   JobCardPart,
+  JobCardPartProcess,
   ProductionReport,
   ProductionReportPart,
   Invoice,
@@ -15,6 +16,7 @@ const {
 } = require('../models');
 const { generateSequentialCode, generateFlatCode } = require('../utils/codeHelpers');
 const invoiceMergeService = require('./invoiceMerge.service');
+const { formatPartProcess } = require('./partProcess.service');
 const INVOICEABLE_STATUSES = ['Invoicing', 'Dispatch', 'Completed'];
 
 const PART_STATUSES = [
@@ -23,6 +25,7 @@ const PART_STATUSES = [
   'Cutting QC',
   'Bending',
   'Bending QC',
+  'Extra Processes',
   'Charges',
   'Invoicing',
   'Dispatch',
@@ -73,6 +76,12 @@ function formatPart(part) {
     transporter_name: plain.transporter_name || null,
     lr_number: plain.lr_number || null,
     challan_remarks: plain.challan_remarks || null,
+    extraProcesses: Array.isArray(plain.extraProcesses)
+      ? plain.extraProcesses
+        .slice()
+        .sort((a, b) => (a.sequence_order - b.sequence_order) || (a.id - b.id))
+        .map(formatPartProcess)
+      : [],
     jobCard: plain.jobCard
       ? {
           id: plain.jobCard.id,
@@ -95,6 +104,11 @@ async function jobCardHasParts(jobCardId, transaction) {
 async function listParts(jobCardId) {
   const rows = await JobCardPart.findAll({
     where: { job_card_id: jobCardId },
+    include: [{
+      model: JobCardPartProcess,
+      as: 'extraProcesses',
+      required: false,
+    }],
     order: [['part_index', 'ASC'], ['id', 'ASC']],
   });
   return rows.map(formatPart);
@@ -252,8 +266,21 @@ async function syncJobCardFromParts(jobCardId, transaction) {
   return jobCard;
 }
 
-function nextStatusAfterCuttingQc(part) {
-  return (part.no_of_bends || 0) > 0 ? 'Bending' : 'Charges';
+async function hasPendingExtraProcesses(partId, transaction) {
+  const count = await JobCardPartProcess.count({
+    where: {
+      job_card_part_id: partId,
+      status: { [Op.ne]: 'Completed' },
+    },
+    transaction,
+  });
+  return count > 0;
+}
+
+async function nextStatusAfterCuttingQc(part, transaction) {
+  if ((part.no_of_bends || 0) > 0) return 'Bending';
+  if (await hasPendingExtraProcesses(part.id, transaction)) return 'Extra Processes';
+  return 'Charges';
 }
 
 async function applyPartAction(jobCardId, partId, action, data, reqUser) {
@@ -277,7 +304,7 @@ async function applyPartAction(jobCardId, partId, action, data, reqUser) {
     case 'pass_cutting_qc':
       if (part.status !== 'Cutting QC') throw Object.assign(new Error('Part must be in Cutting QC'), { status: 400 });
       updates.cutting_qc_status = 'passed';
-      updates.status = nextStatusAfterCuttingQc(part);
+      updates.status = await nextStatusAfterCuttingQc(part);
       if (updates.status === 'Bending') updates.bending_qc_status = null;
       if (data?.qualityCheck) {
         updates.qc_quality_data = { ...(part.qc_quality_data || {}), cutting: data.qualityCheck };
@@ -313,7 +340,7 @@ async function applyPartAction(jobCardId, partId, action, data, reqUser) {
     case 'pass_bending_qc':
       if (part.status !== 'Bending QC') throw Object.assign(new Error('Part must be in Bending QC'), { status: 400 });
       updates.bending_qc_status = 'passed';
-      updates.status = 'Charges';
+      updates.status = (await hasPendingExtraProcesses(part.id)) ? 'Extra Processes' : 'Charges';
       if (data?.qualityCheck) {
         updates.qc_quality_data = { ...(part.qc_quality_data || {}), bending: data.qualityCheck };
       }
@@ -328,6 +355,59 @@ async function applyPartAction(jobCardId, partId, action, data, reqUser) {
       updates.bending_qc_status = 'rejected';
       updates.bending_qc_reject_reason = reason;
       updates.status = 'Bending';
+      break;
+    }
+    case 'start_extra_process': {
+      if (part.status !== 'Extra Processes') {
+        throw Object.assign(new Error('Part must be in Extra Processes'), { status: 400 });
+      }
+      const processes = await JobCardPartProcess.findAll({
+        where: { job_card_part_id: part.id },
+        order: [['sequence_order', 'ASC'], ['id', 'ASC']],
+      });
+      const target = data?.process_id
+        ? processes.find((p) => p.id === Number(data.process_id))
+        : processes.find((p) => p.status === 'Pending');
+      if (!target) {
+        throw Object.assign(new Error('No pending extra process found for this part'), { status: 400 });
+      }
+      if (target.status === 'Completed') {
+        throw Object.assign(new Error(`${target.process_name} is already completed`), { status: 400 });
+      }
+      await target.update({
+        status: 'In Progress',
+        started_at: target.started_at || now,
+      });
+      break;
+    }
+    case 'complete_extra_process': {
+      if (part.status !== 'Extra Processes') {
+        throw Object.assign(new Error('Part must be in Extra Processes'), { status: 400 });
+      }
+      const processes = await JobCardPartProcess.findAll({
+        where: { job_card_part_id: part.id },
+        order: [['sequence_order', 'ASC'], ['id', 'ASC']],
+      });
+      const target = data?.process_id
+        ? processes.find((p) => p.id === Number(data.process_id))
+        : (processes.find((p) => p.status === 'In Progress') || processes.find((p) => p.status === 'Pending'));
+      if (!target) {
+        throw Object.assign(new Error('No active extra process found for this part'), { status: 400 });
+      }
+      if (target.status === 'Completed') {
+        throw Object.assign(new Error(`${target.process_name} is already completed`), { status: 400 });
+      }
+      await target.update({
+        status: 'Completed',
+        started_at: target.started_at || now,
+        completed_at: now,
+        completed_by: reqUser?.id || null,
+        remarks: data?.remarks !== undefined ? String(data.remarks || '').trim() || null : target.remarks,
+      });
+      const remaining = processes.some((p) => p.id !== target.id && p.status !== 'Completed');
+      if (!remaining) {
+        updates.status = 'Charges';
+      }
       break;
     }
     case 'mark_charges': {
@@ -718,6 +798,9 @@ function workflowPartWhere(stage, tab) {
     if (tab === 'rejected') return { bending_qc_status: 'rejected' };
     return { status: 'Bending QC' };
   }
+  if (stage === 'extra-processes') {
+    return { status: 'Extra Processes' };
+  }
   if (stage === 'charges') {
     return { status: 'Charges' };
   }
@@ -766,6 +849,10 @@ async function listWorkflowParts({ stage, tab, search, page = 1, limit = 25, sta
       required: true,
       attributes: ['id', 'job_number', 'status', 'customer_id', 'material_name', 'thickness_mm', 'with_material'],
       include: [{ model: Customer, as: 'customer', required: false, attributes: ['id', 'name', 'company_name', 'cutting_rate'] }],
+    }, {
+      model: JobCardPartProcess,
+      as: 'extraProcesses',
+      required: false,
     }],
     order: [['job_card_id', 'DESC'], ['part_index', 'ASC'], ['id', 'ASC']],
     limit: safeLimit,
@@ -814,7 +901,12 @@ async function listWorkflowParts({ stage, tab, search, page = 1, limit = 25, sta
         const totalPierces = unitPierces * qty;
         const punchCost = invoiceMergeService.roundMoney(totalPierces);
 
-        const totalCharges = invoiceMergeService.roundMoney(materialCost + cuttingCost + punchCost);
+        const extraProcesses = formatted.extraProcesses || [];
+        const extraProcessCost = invoiceMergeService.roundMoney(
+          extraProcesses.reduce((sum, proc) => sum + Number(proc.amount || 0), 0)
+        );
+
+        const totalCharges = invoiceMergeService.roundMoney(materialCost + cuttingCost + punchCost + extraProcessCost);
         const suggestedUnitPrice = qty > 0 ? invoiceMergeService.roundMoney(totalCharges / qty) : totalCharges;
 
         costBreakdown = {
@@ -828,6 +920,8 @@ async function listWorkflowParts({ stage, tab, search, page = 1, limit = 25, sta
           totalPierces,
           punchCost,
           bendingCost: 0,
+          extraProcessCost,
+          extraProcesses,
           totalCharges,
           suggestedUnitPrice,
         };

@@ -121,7 +121,8 @@ export class ChargesWorkflowComponent implements OnInit, OnDestroy {
     if (!p?.costBreakdown) return;
     const base = Number(p.costBreakdown.materialCost || 0)
       + Number(p.costBreakdown.cuttingCost || 0)
-      + Number(p.costBreakdown.punchCost || 0);
+      + Number(p.costBreakdown.punchCost || 0)
+      + Number(p.costBreakdown.extraProcessCost || 0);
     const total = Math.round((base + Math.max(0, Number(this.partBendingCost || 0))) * 100) / 100;
     const qty = Number(p.placed_qty || p.required_qty || 1);
     this.partUnitPrice = qty > 0 ? Math.round((total / qty) * 100) / 100 : total;

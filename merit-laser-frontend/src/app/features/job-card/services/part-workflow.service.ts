@@ -2,7 +2,28 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 
-export type PartWorkflowStage = 'cutting-qc' | 'bending' | 'bending-qc' | 'charges' | 'dispatch';
+export type PartWorkflowStage = 'cutting-qc' | 'bending' | 'bending-qc' | 'extra-processes' | 'charges' | 'dispatch';
+
+export interface ProcessMasterItem {
+  id: number;
+  name: string;
+  default_rate: number;
+  rate_type: 'per_unit' | 'fixed';
+  is_system: boolean;
+}
+
+export interface PartProcessItem {
+  id?: number;
+  job_card_part_id?: number;
+  process_master_id?: number | null;
+  process_name: string;
+  sequence_order: number;
+  status: 'Pending' | 'In Progress' | 'Completed';
+  rate: number;
+  rate_type: 'per_unit' | 'fixed';
+  amount: number;
+  remarks?: string | null;
+}
 
 export interface WorkflowPart {
   id: number;
@@ -31,6 +52,7 @@ export interface WorkflowPart {
   dispatch_user?: string | null;
   challan_number?: string | null;
   challan_date?: string | null;
+  extraProcesses?: PartProcessItem[];
   costBreakdown?: {
     qty: number;
     totalWeightKg: number;
@@ -42,6 +64,8 @@ export interface WorkflowPart {
     totalPierces: number;
     punchCost: number;
     bendingCost: number;
+    extraProcessCost?: number;
+    extraProcesses?: PartProcessItem[];
     totalCharges: number;
     suggestedUnitPrice: number;
   };
@@ -79,5 +103,31 @@ export class PartWorkflowService {
     payload: Record<string, unknown> = {}
   ): Observable<WorkflowPart> {
     return this.api.post<WorkflowPart>(`job-cards/${jobCardId}/parts/${partId}/action`, { action, ...payload });
+  }
+
+  listProcessMasters(): Observable<{ processes: ProcessMasterItem[] }> {
+    return this.api.get<{ processes: ProcessMasterItem[] }>('job-cards/process-masters');
+  }
+
+  createProcessMaster(payload: { name: string; default_rate?: number; rate_type?: 'per_unit' | 'fixed' }): Observable<{ process: ProcessMasterItem }> {
+    return this.api.post<{ process: ProcessMasterItem }>('job-cards/process-masters', payload);
+  }
+
+  savePartFlow(
+    jobCardId: number,
+    partId: number,
+    processes: Array<{
+      id?: number;
+      process_master_id?: number | null;
+      process_name: string;
+      rate: number;
+      rate_type: 'per_unit' | 'fixed';
+      remarks?: string | null;
+    }>
+  ): Observable<{ extraProcesses: PartProcessItem[]; parts: WorkflowPart[] }> {
+    return this.api.put<{ extraProcesses: PartProcessItem[]; parts: WorkflowPart[] }>(
+      `job-cards/${jobCardId}/parts/${partId}/flow`,
+      { processes }
+    );
   }
 }

@@ -874,6 +874,18 @@ export class LayoutComponent implements OnInit, OnDestroy {
       }
     }
 
+    const extraProcessItem = {
+      label: 'Extra Processes',
+      path: '/production/extra-processes',
+      icon: 'layers',
+      iconClass: '',
+      exact: false,
+      permission: ['production.part_flow.manage', 'production.cutting.manage', 'production.bending.manage', 'production.cutting_qc.manage', 'production.bending_qc.manage'],
+    };
+    if (this.canShowMenuItem(extraProcessItem)) {
+      children.push(extraProcessItem);
+    }
+
     children.push(
       ...CHARGES_PRODUCTION_MENU.map(item => ({
         label: item.label,

@@ -119,6 +119,18 @@ exports.updateStatus = async (req, res) => {
   }
 };
 
+exports.adjustAmount = async (req, res) => {
+  try {
+    const quotation = await quotationService.adjustAmount(req.params.id, req.body);
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+    res.json(quotation);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+};
+
 exports.remove = async (req, res) => {
   try {
     const removed = await quotationService.remove(req.params.id);

@@ -1,6 +1,8 @@
 const { BadRequestError, ForbiddenError, NotFoundError } = require('../utils/errors');
 const asyncHandler = require('express-async-handler');
 const jobCardService = require('../services/jobcard.service');
+const jobCardPartService = require('../services/jobCardPart.service');
+const partProcessService = require('../services/partProcess.service');
 const storageService = require('../services/storage.service');
 const { buildJobCardKey } = require('../utils/storageHelpers');
 const { assertAttachmentExtension } = require('../utils/jobCardCreationHelpers');
@@ -270,4 +272,25 @@ exports.saveProductionReportMetrics = asyncHandler(async (req, res) => {
       throw new NotFoundError('Job Card not found');
     }
     res.json(result);
+  });
+
+exports.listProcessMasters = asyncHandler(async (_req, res) => {
+    const processes = await partProcessService.listProcessMasters();
+    res.json({ processes });
+  });
+
+exports.createProcessMaster = asyncHandler(async (req, res) => {
+    const process = await partProcessService.createProcessMaster(req.body, req.user);
+    res.status(201).json({ process });
+  });
+
+exports.savePartFlow = asyncHandler(async (req, res) => {
+    const extraProcesses = await partProcessService.savePartFlow(
+      req.params.id,
+      req.params.partId,
+      req.body?.processes,
+      jobCardPartService.syncJobCardFromParts
+    );
+    const parts = await jobCardPartService.listParts(req.params.id);
+    res.json({ extraProcesses, parts });
   });

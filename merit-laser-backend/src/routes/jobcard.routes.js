@@ -34,6 +34,8 @@ router.get('/bending-workflow', authorize('production.bending.view'), jobCardCon
 router.get('/bending-qc-workflow', authorize('production.bending_qc.view'), jobCardController.getBendingQcWorkflow);
 router.get('/dispatch-workflow', authorize('production.dispatch.view', 'production.dispatch.manage', 'production.dispatch.assign'), jobCardController.getDispatchWorkflow);
 router.get('/cutting-qc-workflow', authorize('production.cutting_qc.view'), jobCardController.getCuttingQcWorkflow);
+router.get('/process-masters', jobCardController.listProcessMasters);
+router.post('/process-masters', authorize('production.part_flow.manage'), jobCardController.createProcessMaster);
 router.get('/', authorize('jobcards.view'), jobCardController.getAll);
 router.get('/billable', authorize('production.invoicing.view', 'production.invoicing.manage'), jobCardController.listBillable);
 router.get('/parts/search', authorize('jobcards.view', 'production.cutting.view', 'production.bending.view', 'production.cutting_qc.view', 'production.bending_qc.view', 'production.dispatch.view'), jobCardController.searchParts);
@@ -42,6 +44,7 @@ router.get('/parts/invoiceable', authorize('production.invoicing.view', 'product
 router.post('/parts/invoice-combined', authorize('production.invoicing.manage', 'production.charges.manage'), jobCardController.invoiceCombinedParts);
 router.get('/:id', authorize('jobcards.view', 'production.cutting.view', 'production.bending.view', 'production.cutting_qc.view', 'production.bending_qc.view', 'production.dispatch.view', 'production.dispatch.assign', ...WORKFLOW_ROUTE_PERMISSIONS), jobCardController.getById);
 router.post('/:id/parts/:partId/action', authorize(...WORKFLOW_ROUTE_PERMISSIONS), jobCardController.applyPartAction);
+router.put('/:id/parts/:partId/flow', authorize('production.part_flow.manage'), jobCardController.savePartFlow);
 router.post('/:id/parts/invoice', authorize('production.invoicing.manage', 'production.charges.manage'), jobCardController.invoiceParts);
 router.get('/:id/stop-logs', authorize('jobcards.view', 'production.cutting.view', 'production.bending.view'), jobCardController.getStopLogs);
 router.get('/:id/stage-logs', authorize('jobcards.view', 'jobcards.view_all', 'production.cutting.view', 'production.bending.view', 'production.cutting_qc.view', 'production.bending_qc.view'), jobCardController.getStageLogs);

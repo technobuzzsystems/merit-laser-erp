@@ -218,6 +218,12 @@
             <span>Punch / Piercing Cost ({{ cb.totalPierces }} pierces)</span>
             <span class="font-semibold text-gray-900">₹{{ cb.punchCost | number:'1.2-2' }}</span>
           </div>
+          @for (proc of (cb.extraProcesses || []); track proc.id || $index) {
+            <div class="flex justify-between text-indigo-700">
+              <span>{{ proc.process_name }} ({{ proc.rate_type === 'fixed' ? 'Fixed' : '₹' + proc.rate + ' × ' + cb.qty }})</span>
+              <span class="font-semibold">₹{{ proc.amount | number:'1.2-2' }}</span>
+            </div>
+          }
         </div>
       }
 

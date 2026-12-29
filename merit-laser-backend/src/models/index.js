@@ -10,6 +10,8 @@ const JobCardAttachment = require('./JobCardAttachment');
 const ProductionReport = require('./ProductionReport');
 const ProductionReportPart = require('./ProductionReportPart');
 const JobCardPart = require('./JobCardPart');
+const ProcessMaster = require('./ProcessMaster');
+const JobCardPartProcess = require('./JobCardPartProcess');
 const Invoice = require('./Invoice');
 const InvoiceJobCard = require('./InvoiceJobCard');
 const InvoiceItem = require('./InvoiceItem');
@@ -362,7 +364,14 @@ module.exports = {
   JobCardSubCategory,
   CustomerMaterialRate,
   LoginOtp,
+  ProcessMaster,
+  JobCardPartProcess,
 };
+
+JobCardPart.hasMany(JobCardPartProcess, { foreignKey: 'job_card_part_id', as: 'extraProcesses', onDelete: 'CASCADE' });
+JobCardPartProcess.belongsTo(JobCardPart, { foreignKey: 'job_card_part_id', as: 'part' });
+ProcessMaster.hasMany(JobCardPartProcess, { foreignKey: 'process_master_id', as: 'partProcesses' });
+JobCardPartProcess.belongsTo(ProcessMaster, { foreignKey: 'process_master_id', as: 'processMaster' });
 
 User.hasMany(LoginOtp, { foreignKey: 'user_id', as: 'loginOtps' });
 LoginOtp.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
