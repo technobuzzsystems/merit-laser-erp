@@ -241,7 +241,7 @@ export class JobCardFormComponent implements OnInit {
   readonly approvedQuotations = signal<any[]>([]);
 
   readonly form = new FormGroup({
-    quotation_id: new FormControl<number | ''>('', { validators: [Validators.required] }),
+    quotation_id: new FormControl<number | ''>(''),
     customer_id: new FormControl<number | ''>('', { validators: [Validators.required] }),
     customer_email: new FormControl('', { nonNullable: true }),
     customer_mobile: new FormControl('', { nonNullable: true }),

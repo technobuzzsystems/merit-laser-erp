@@ -223,3 +223,9 @@ exports.mergeJobCards = asyncHandler(async (req, res) => {
     const invoice = await billingService.getInvoiceById(created.id);
     res.status(201).json(invoice);
   });
+
+exports.combineInvoices = asyncHandler(async (req, res) => {
+    const created = await invoiceMergeService.combineInvoices(req.body?.invoice_ids, req.user);
+    const invoice = await billingService.getInvoiceById(created.id);
+    res.status(201).json(invoice);
+  });

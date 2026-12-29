@@ -47,7 +47,8 @@
         tab="pending"
         [canManage]="canManage()"
         [actionLoading]="actionLoading()"
-        (action)="onPartAction($event)" />
+        (action)="onPartAction($event)"
+        (flowSaved)="reload$.next()" />
     </div>
   }
 

@@ -74,6 +74,7 @@ export const OPERATIONAL_PERMISSIONS = [
   'production.bending.manage',
   'production.cutting_qc.manage',
   'production.bending_qc.manage',
+  'production.extra_processes.manage',
   'production.dispatch.manage'
 ];
 
@@ -84,6 +85,7 @@ export const JOB_CARD_VIEW_PERMISSIONS = [
   'production.bending.view',
   'production.cutting_qc.view',
   'production.bending_qc.view',
+  'production.extra_processes.view',
   'production.dispatch.view',
   'production.dispatch.assign',
   'production.charges.view',

@@ -4,6 +4,7 @@ const {
   InvoiceJobCard,
   InvoiceItem,
   JobCard,
+  JobCardPart,
   JobCardProcess,
   Customer,
 } = require('../models');
@@ -795,6 +796,146 @@ async function attachSingleJobInvoiceDocuments({ invoice, jobCard, transaction }
   });
 }
 
+async function combineInvoices(invoiceIds, reqUser) {
+  const ids = Array.isArray(invoiceIds)
+    ? [...new Set(invoiceIds.map((id) => parseInt(id, 10)).filter((id) => Number.isInteger(id) && id > 0))]
+    : [];
+  if (ids.length < 2) {
+    throw new InvoiceMergeError('Select at least 2 invoices to combine', 400);
+  }
+
+  const invoices = await Invoice.findAll({
+    where: { id: { [Op.in]: ids } },
+    include: [
+      { model: InvoiceItem, as: 'items', required: false },
+      { model: Customer, as: 'customer', attributes: ['id', 'name', 'company_name', 'gst_number'], required: false },
+    ],
+    order: [['id', 'ASC']],
+  });
+  if (invoices.length !== ids.length) {
+    throw new InvoiceMergeError('One or more selected invoices were not found', 404);
+  }
+
+  for (const inv of invoices) {
+    if (inv.status !== 'Unpaid') {
+      throw new InvoiceMergeError(`Invoice ${inv.invoice_number} is ${inv.status}; only Unpaid invoices can be combined`, 400);
+    }
+    if (inv.invoice_type === 'Delivery Challan') {
+      throw new InvoiceMergeError('Delivery Challans cannot be combined into a Tax Invoice', 400);
+    }
+  }
+
+  const customerIds = [...new Set(invoices.map((inv) => inv.customer_id).filter(Boolean))];
+  if (customerIds.length !== 1) {
+    throw new InvoiceMergeError('Selected invoices must belong to the same customer', 400);
+  }
+
+  const customer = invoices[0].customer;
+  const taxRate = Number(invoices[0].tax_rate_pct ?? DEFAULT_TAX_RATE);
+  const invoiceType = invoices[0].invoice_type || 'Tax Invoice';
+
+  const combinedItems = [];
+  let subtotal = 0;
+  for (const inv of invoices) {
+    const items = (inv.items || []).slice().sort((a, b) => (a.sort_order - b.sort_order) || (a.id - b.id));
+    if (items.length > 0) {
+      for (const item of items) {
+        const amt = roundMoney(item.amount || (Number(item.quantity || 0) * Number(item.rate || 0)));
+        subtotal = roundMoney(subtotal + amt);
+        combinedItems.push({
+          job_card_id: item.job_card_id || inv.job_card_id || null,
+          description: item.description,
+          hsn_code: item.hsn_code || '9988',
+          quantity: Number(item.quantity || 1),
+          unit: item.unit || 'NOS',
+          rate: roundMoney(item.rate || amt),
+          amount: amt,
+          sort_order: combinedItems.length + 1,
+        });
+      }
+    } else {
+      const amt = roundMoney(inv.subtotal || 0);
+      subtotal = roundMoney(subtotal + amt);
+      combinedItems.push({
+        job_card_id: inv.job_card_id || null,
+        description: `Combined from ${inv.invoice_number}`,
+        hsn_code: '9988',
+        quantity: 1,
+        unit: 'NOS',
+        rate: amt,
+        amount: amt,
+        sort_order: combinedItems.length + 1,
+      });
+    }
+  }
+
+  const tax = calculateTaxSplit(subtotal, taxRate, customer?.gst_number);
+  const invoiceDate = todayDateOnly();
+  const dueDate = addDays(invoiceDate, 30);
+
+  const transaction = await sequelize.transaction();
+  try {
+    const invoiceNumber = await generateSequentialCode(Invoice, 'invoice_number', 'INV', transaction);
+    const linkedJobIds = [...new Set([
+      ...invoices.map((inv) => inv.job_card_id).filter(Boolean),
+      ...combinedItems.map((it) => it.job_card_id).filter(Boolean),
+    ])];
+
+    const created = await Invoice.create({
+      job_card_id: linkedJobIds.length === 1 ? linkedJobIds[0] : null,
+      customer_id: customerIds[0],
+      invoice_number: invoiceNumber,
+      invoice_type: invoiceType,
+      subtotal,
+      tax_rate_pct: taxRate,
+      tax_amount: tax.taxAmount,
+      taxable_amount: subtotal,
+      cgst: tax.cgst,
+      sgst: tax.sgst,
+      igst: tax.igst,
+      round_off: tax.roundOff,
+      total_amount: tax.totalAmount,
+      invoice_date: invoiceDate,
+      due_date: dueDate,
+      created_by: reqUser?.id || null,
+      status: 'Unpaid',
+    }, { transaction });
+
+    for (const item of combinedItems) {
+      await InvoiceItem.create({
+        invoice_id: created.id,
+        ...item,
+      }, { transaction });
+    }
+
+    for (const jobId of linkedJobIds) {
+      await InvoiceJobCard.create({
+        invoice_id: created.id,
+        job_card_id: jobId,
+      }, { transaction });
+    }
+
+    await JobCardPart.update(
+      { tax_invoice_id: created.id },
+      { where: { tax_invoice_id: { [Op.in]: ids } }, transaction }
+    );
+    await JobCard.update(
+      { tax_invoice_id: created.id },
+      { where: { tax_invoice_id: { [Op.in]: ids } }, transaction }
+    );
+
+    await InvoiceItem.destroy({ where: { invoice_id: { [Op.in]: ids } }, transaction });
+    await InvoiceJobCard.destroy({ where: { invoice_id: { [Op.in]: ids } }, transaction });
+    await Invoice.destroy({ where: { id: { [Op.in]: ids } }, transaction });
+
+    await transaction.commit();
+    return created;
+  } catch (err) {
+    await transaction.rollback();
+    throw err;
+  }
+}
+
 module.exports = {
   BILLING_STATUS,
   InvoiceMergeError,
@@ -804,6 +945,7 @@ module.exports = {
   listBillableJobCards,
   previewMergedInvoice,
   mergeJobCards,
+  combineInvoices,
   attachSingleJobInvoiceDocuments,
   todayDateOnly,
   addDays,

@@ -305,7 +305,7 @@ export const routes: Routes = [
       },
       {
         path: 'production/extra-processes',
-        canActivate: [permissionGuard(['production.part_flow.manage', 'production.cutting.manage', 'production.bending.manage', 'production.cutting_qc.manage', 'production.bending_qc.manage', 'jobcards.view'])],
+        canActivate: [permissionGuard(['production.extra_processes.view', 'production.extra_processes.manage', 'jobcards.view'])],
         loadComponent: () =>
           import('./features/production/pages/extra-processes-workflow/extra-processes-workflow.component').then(
             (m) => m.ExtraProcessesWorkflowComponent

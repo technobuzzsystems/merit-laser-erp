@@ -10,8 +10,10 @@ function validateJobCardCreate(data) {
     errors.push('A valid customer_id is required');
   }
 
-  if (!data.quotation_id || !isValidPositiveInteger(data.quotation_id)) {
-    errors.push('An approved quotation is required to create a Job Card');
+  if (data.quotation_id !== undefined && data.quotation_id !== null && data.quotation_id !== '') {
+    if (!isValidPositiveInteger(data.quotation_id)) {
+      errors.push('quotation_id must be a valid positive integer');
+    }
   }
 
   if (!data.material_name || !String(data.material_name).trim()) {

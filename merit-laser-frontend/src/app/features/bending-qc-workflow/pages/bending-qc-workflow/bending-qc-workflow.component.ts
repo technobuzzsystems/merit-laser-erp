@@ -48,7 +48,7 @@ export class BendingQcWorkflowComponent implements OnInit, OnDestroy {
   private readonly dialogs = inject(DialogService);
   private readonly api = inject(ApiService);
   private readonly destroy$ = new Subject<void>();
-  private readonly reload$ = new Subject<void>();
+  readonly reload$ = new Subject<void>();
   private readonly search$ = new Subject<void>();
 
   readonly tabs = BENDING_QC_TABS;

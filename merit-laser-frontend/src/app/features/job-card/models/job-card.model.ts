@@ -445,6 +445,7 @@ export function jobHasPurchaseOrder(job: {
 
 export function jobCardDisplayStatus(job?: {
   status?: string | null;
+  ready_for_cutting?: boolean;
   is_qc_blocked?: boolean;
   is_paused?: boolean;
   qc_rework?: unknown;
@@ -453,6 +454,7 @@ export function jobCardDisplayStatus(job?: {
   if (job.is_qc_blocked) return 'QC Blocked';
   if (job.qc_rework) return 'QC Rework';
   if (job.is_paused) return 'Paused';
+  if (job.status === 'Pending' && job.ready_for_cutting) return 'Released';
   return job.status || '';
 }
 

@@ -69,4 +69,8 @@ export class InvoicingWorkflowService {
   }): Observable<{ invoice: InvoiceDetail; partCount?: number }> {
     return this.api.post<{ invoice: InvoiceDetail; partCount?: number }>('job-cards/parts/invoice-combined', payload);
   }
+
+  combineInvoices(invoiceIds: number[]): Observable<InvoiceDetail> {
+    return this.api.post<InvoiceDetail>('invoices/combine', { invoice_ids: invoiceIds });
+  }
 }

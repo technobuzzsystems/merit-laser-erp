@@ -34,6 +34,7 @@ export interface WorkflowPart {
   required_qty?: number;
   placed_qty?: number;
   no_of_bends?: number;
+  skip_bending?: boolean;
   material_name?: string | null;
   thickness_mm?: number | null;
   status: string;
@@ -105,6 +106,18 @@ export class PartWorkflowService {
     return this.api.post<WorkflowPart>(`job-cards/${jobCardId}/parts/${partId}/action`, { action, ...payload });
   }
 
+  runBulkAction(
+    partIds: number[],
+    action: string,
+    payload: Record<string, unknown> = {}
+  ): Observable<{ total: number; succeeded: number; failed: number }> {
+    return this.api.post<{ total: number; succeeded: number; failed: number }>('job-cards/parts/bulk-action', {
+      part_ids: partIds,
+      action,
+      ...payload,
+    });
+  }
+
   listProcessMasters(): Observable<{ processes: ProcessMasterItem[] }> {
     return this.api.get<{ processes: ProcessMasterItem[] }>('job-cards/process-masters');
   }
@@ -123,11 +136,12 @@ export class PartWorkflowService {
       rate: number;
       rate_type: 'per_unit' | 'fixed';
       remarks?: string | null;
-    }>
+    }>,
+    skipBending?: boolean
   ): Observable<{ extraProcesses: PartProcessItem[]; parts: WorkflowPart[] }> {
     return this.api.put<{ extraProcesses: PartProcessItem[]; parts: WorkflowPart[] }>(
       `job-cards/${jobCardId}/parts/${partId}/flow`,
-      { processes }
+      { processes, skip_bending: skipBending }
     );
   }
 }

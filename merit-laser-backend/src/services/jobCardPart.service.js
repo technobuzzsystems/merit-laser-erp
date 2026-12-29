@@ -53,6 +53,7 @@ function formatPart(part) {
     pierces: plain.pierces,
     total_process_length_mm: plain.total_process_length_mm != null ? Number(plain.total_process_length_mm) : null,
     no_of_bends: plain.no_of_bends,
+    skip_bending: Boolean(plain.skip_bending),
     nc_file: plain.nc_file,
     order_no: plain.order_no,
     status: plain.status,
@@ -278,7 +279,7 @@ async function hasPendingExtraProcesses(partId, transaction) {
 }
 
 async function nextStatusAfterCuttingQc(part, transaction) {
-  if ((part.no_of_bends || 0) > 0) return 'Bending';
+  if ((part.no_of_bends || 0) > 0 && !part.skip_bending) return 'Bending';
   if (await hasPendingExtraProcesses(part.id, transaction)) return 'Extra Processes';
   return 'Charges';
 }
@@ -491,6 +492,55 @@ async function applyPartAction(jobCardId, partId, action, data, reqUser) {
 
   const refreshed = await JobCardPart.findByPk(part.id);
   return formatPart(refreshed);
+}
+
+async function bulkApplyPartAction(partIds, action, data, reqUser) {
+  const ids = Array.isArray(partIds)
+    ? [...new Set(partIds.map((id) => parseInt(id, 10)).filter((id) => Number.isInteger(id) && id > 0))]
+    : [];
+  if (!ids.length) {
+    throw Object.assign(new Error('Select at least one part'), { status: 400 });
+  }
+
+  const parts = await JobCardPart.findAll({
+    where: { id: { [Op.in]: ids } },
+    order: [['job_card_id', 'ASC'], ['part_index', 'ASC'], ['id', 'ASC']],
+  });
+  if (!parts.length) {
+    throw Object.assign(new Error('No matching parts found'), { status: 404 });
+  }
+
+  const unitPrices = data?.unit_prices && typeof data.unit_prices === 'object' ? data.unit_prices : null;
+  let succeeded = 0;
+  const errors = [];
+
+  for (const part of parts) {
+    try {
+      const payload = { ...(data || {}) };
+      if (action === 'mark_charges' && unitPrices && unitPrices[part.id] !== undefined) {
+        payload.unit_price = unitPrices[part.id];
+      }
+      await applyPartAction(part.job_card_id, part.id, action, payload, reqUser);
+      succeeded += 1;
+    } catch (err) {
+      errors.push({
+        part_id: part.id,
+        part_file_name: part.part_file_name,
+        error: err.message || 'Action failed',
+      });
+    }
+  }
+
+  if (succeeded === 0 && errors.length > 0) {
+    throw Object.assign(new Error(errors[0].error), { status: 400 });
+  }
+
+  return {
+    total: parts.length,
+    succeeded,
+    failed: errors.length,
+    errors,
+  };
 }
 
 function resolvePartInvoiceRate(part, data) {
@@ -970,6 +1020,7 @@ module.exports = {
   startPartsAfterCutting,
   syncJobCardFromParts,
   applyPartAction,
+  bulkApplyPartAction,
   invoiceParts,
   invoiceCombinedParts,
   listInvoiceableParts,

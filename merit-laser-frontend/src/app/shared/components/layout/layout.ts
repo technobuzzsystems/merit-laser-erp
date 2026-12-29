@@ -880,7 +880,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       icon: 'layers',
       iconClass: '',
       exact: false,
-      permission: ['production.part_flow.manage', 'production.cutting.manage', 'production.bending.manage', 'production.cutting_qc.manage', 'production.bending_qc.manage'],
+      permission: ['production.extra_processes.view', 'production.extra_processes.manage'],
     };
     if (this.canShowMenuItem(extraProcessItem)) {
       children.push(extraProcessItem);

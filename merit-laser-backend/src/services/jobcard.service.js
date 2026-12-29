@@ -1822,26 +1822,29 @@ async function create(data, reqUser) {
     throw new BadRequestError(errors.join(', '));
   }
 
-  const quotationId = parseInt(data.quotation_id, 10);
-  const quotation = await Quotation.findByPk(quotationId);
-  if (!quotation) {
-    throw new NotFoundError('Quotation not found');
-  }
-  if (quotation.status !== 'Approved') {
-    throw new BadRequestError('Job Card can be created only after the quotation is approved');
-  }
-  if (quotation.job_card_id) {
-    throw new BadRequestError('A Job Card already exists for this quotation');
+  let quotation = null;
+  if (data.quotation_id !== undefined && data.quotation_id !== null && data.quotation_id !== '') {
+    const quotationId = parseInt(data.quotation_id, 10);
+    quotation = await Quotation.findByPk(quotationId);
+    if (!quotation) {
+      throw new NotFoundError('Quotation not found');
+    }
+    if (quotation.status !== 'Approved') {
+      throw new BadRequestError('Job Card can be created only after the quotation is approved');
+    }
+    if (quotation.job_card_id) {
+      throw new BadRequestError('A Job Card already exists for this quotation');
+    }
   }
 
-  const customerId = parseInt(data.customer_id || quotation.customer_id, 10);
+  const customerId = parseInt(data.customer_id || quotation?.customer_id, 10);
   const customer = await Customer.findByPk(customerId, {
     attributes: ['id', 'email', 'mobile', 'address', 'is_blocked', 'blocked_reason'],
   });
   if (!customer) {
     throw new NotFoundError('Customer not found');
   }
-  if (quotation.customer_id && Number(quotation.customer_id) !== Number(customer.id)) {
+  if (quotation?.customer_id && Number(quotation.customer_id) !== Number(customer.id)) {
     throw new BadRequestError('Selected customer does not match the approved quotation');
   }
   const { assertCustomerNotBlocked } = require('./customerBlock.service');
@@ -1868,11 +1871,13 @@ async function create(data, reqUser) {
     const jobCard = await JobCard.create({
       job_number: await generateJobNumber(JobCard),
       ...fields,
-      quotation_id: quotation.id,
-      inquiry_id: quotation.inquiry_id || null,
+      quotation_id: quotation ? quotation.id : null,
+      inquiry_id: quotation?.inquiry_id || data.inquiry_id || null,
     }, { transaction });
 
-    await quotation.update({ job_card_id: jobCard.id }, { transaction });
+    if (quotation) {
+      await quotation.update({ job_card_id: jobCard.id }, { transaction });
+    }
     await syncProcessRequirements(jobCard.id, data, transaction);
     if (fields.__subCategories?.provided) {
       await syncJobCardSubCategories(jobCard.id, fields.__subCategories.subs, transaction);

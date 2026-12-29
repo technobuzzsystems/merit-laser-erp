@@ -99,11 +99,7 @@ export class ExtraProcessesWorkflowComponent implements OnInit, OnDestroy {
   }
 
   canManage(): boolean {
-    return this.auth.hasPermission('production.part_flow.manage')
-      || this.auth.hasPermission('production.cutting.manage')
-      || this.auth.hasPermission('production.bending.manage')
-      || this.auth.hasPermission('production.cutting_qc.manage')
-      || this.auth.hasPermission('production.bending_qc.manage');
+    return this.auth.hasPermission('production.extra_processes.manage');
   }
 
   onPartAction(event: { part: WorkflowPart; action: string }): void {

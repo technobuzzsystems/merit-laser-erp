@@ -39,10 +39,11 @@ router.post('/process-masters', authorize('production.part_flow.manage'), jobCar
 router.get('/', authorize('jobcards.view'), jobCardController.getAll);
 router.get('/billable', authorize('production.invoicing.view', 'production.invoicing.manage'), jobCardController.listBillable);
 router.get('/parts/search', authorize('jobcards.view', 'production.cutting.view', 'production.bending.view', 'production.cutting_qc.view', 'production.bending_qc.view', 'production.dispatch.view'), jobCardController.searchParts);
-router.get('/parts/workflow', authorize('jobcards.view', 'production.cutting.view', 'production.bending.view', 'production.cutting_qc.view', 'production.bending_qc.view', 'production.charges.view', 'production.charges.manage', 'production.dispatch.view', 'production.dispatch.assign'), jobCardController.listWorkflowParts);
+router.get('/parts/workflow', authorize('jobcards.view', 'production.cutting.view', 'production.bending.view', 'production.cutting_qc.view', 'production.bending_qc.view', 'production.extra_processes.view', 'production.extra_processes.manage', 'production.charges.view', 'production.charges.manage', 'production.dispatch.view', 'production.dispatch.assign'), jobCardController.listWorkflowParts);
 router.get('/parts/invoiceable', authorize('production.invoicing.view', 'production.invoicing.manage', 'production.charges.manage'), jobCardController.listInvoiceableParts);
 router.post('/parts/invoice-combined', authorize('production.invoicing.manage', 'production.charges.manage'), jobCardController.invoiceCombinedParts);
-router.get('/:id', authorize('jobcards.view', 'production.cutting.view', 'production.bending.view', 'production.cutting_qc.view', 'production.bending_qc.view', 'production.dispatch.view', 'production.dispatch.assign', ...WORKFLOW_ROUTE_PERMISSIONS), jobCardController.getById);
+router.post('/parts/bulk-action', authorize(...WORKFLOW_ROUTE_PERMISSIONS), jobCardController.bulkPartAction);
+router.get('/:id', authorize('jobcards.view', 'production.cutting.view', 'production.bending.view', 'production.cutting_qc.view', 'production.bending_qc.view', 'production.extra_processes.view', 'production.extra_processes.manage', 'production.dispatch.view', 'production.dispatch.assign', ...WORKFLOW_ROUTE_PERMISSIONS), jobCardController.getById);
 router.post('/:id/parts/:partId/action', authorize(...WORKFLOW_ROUTE_PERMISSIONS), jobCardController.applyPartAction);
 router.put('/:id/parts/:partId/flow', authorize('production.part_flow.manage'), jobCardController.savePartFlow);
 router.post('/:id/parts/invoice', authorize('production.invoicing.manage', 'production.charges.manage'), jobCardController.invoiceParts);

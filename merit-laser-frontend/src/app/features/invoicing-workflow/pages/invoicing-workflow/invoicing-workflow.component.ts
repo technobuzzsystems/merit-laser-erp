@@ -78,6 +78,7 @@ export class InvoicingWorkflowComponent implements OnInit, OnDestroy {
   showMergeStudio = signal(false);
   mergePreview = signal<InvoiceDetail | null>(null);
   mergePreviewLoading = signal(false);
+  selectedInvoiceIds = signal<number[]>([]);
   mergeInvoiceType = 'Tax Invoice';
   mergeInvoiceDate = new Date().toISOString().slice(0, 10);
   private mergePreviewSeq = 0;
@@ -782,5 +783,55 @@ export class InvoicingWorkflowComponent implements OnInit, OnDestroy {
       params['search'] = this.searchQuery.trim();
     }
     return params;
+  }
+
+  isInvoiceSelected(invoiceId?: number): boolean {
+    return Boolean(invoiceId && this.selectedInvoiceIds().includes(invoiceId));
+  }
+
+  canSelectInvoiceToCombine(invoice: InvoiceDetail): boolean {
+    if (!invoice?.id || invoice.status !== 'Unpaid' || invoice.invoice_type === 'Delivery Challan') return false;
+    const selected = this.selectedInvoiceIds();
+    if (!selected.length) return true;
+    const first = this.invoices().find((inv) => inv.id === selected[0]);
+    return !first || Number(first.customer_id) === Number(invoice.customer_id);
+  }
+
+  toggleInvoiceSelection(invoice: InvoiceDetail, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    if (!invoice.id) return;
+    if (checked && !this.canSelectInvoiceToCombine(invoice)) {
+      (event.target as HTMLInputElement).checked = false;
+      this.notification.warning('Only Unpaid invoices of the same customer can be combined.');
+      return;
+    }
+    this.selectedInvoiceIds.update((ids) =>
+      checked ? (ids.includes(invoice.id!) ? ids : [...ids, invoice.id!]) : ids.filter((id) => id !== invoice.id)
+    );
+  }
+
+  clearSelectedInvoices(): void {
+    this.selectedInvoiceIds.set([]);
+  }
+
+  combineSelectedInvoices(): void {
+    const ids = this.selectedInvoiceIds();
+    if (ids.length < 2 || this.actionLoading()) return;
+    this.actionLoading.set(true);
+    this.workflowService.combineInvoices(ids).subscribe({
+      next: (combined) => {
+        this.actionLoading.set(false);
+        this.selectedInvoiceIds.set([]);
+        this.notification.success(`Combined invoice ${combined.invoice_number} created.`);
+        this.reload$.next();
+        if (combined.id) {
+          this.viewInvoice(combined.id);
+        }
+      },
+      error: (err: { error?: { error?: string } }) => {
+        this.actionLoading.set(false);
+        this.notification.error(err?.error?.error || 'Failed to combine selected invoices.');
+      },
+    });
   }
 }

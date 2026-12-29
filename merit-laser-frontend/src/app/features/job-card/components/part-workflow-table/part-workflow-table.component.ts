@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../../core/services/auth.service';
-import { PartProcessItem, PartWorkflowStage, WorkflowPart } from '../../services/part-workflow.service';
+import { DialogService } from '../../../../core/services/dialog.service';
+import { NotificationService } from '../../../../core/services/notification.service';
+import { PartProcessItem, PartWorkflowService, PartWorkflowStage, WorkflowPart } from '../../services/part-workflow.service';
 import { PartFlowModalComponent, FlowTargetPart } from '../part-flow-modal/part-flow-modal.component';
 import { resolveFileUrl } from '../../../../core/utils/file-url.util';
 
@@ -22,11 +24,52 @@ interface JobCardPartGroup {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
+      @if (showSelection()) {
+        <div class="px-4 py-3 rounded-2xl bg-white border border-gray-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <label class="inline-flex items-center gap-2.5 text-xs font-bold text-gray-800 cursor-pointer select-none">
+            <input type="checkbox"
+                   [checked]="allPageSelected()"
+                   (change)="toggleSelectAllPage($any($event.target).checked)"
+                   class="w-4 h-4 accent-emerald-600 rounded" />
+            <span>Select All ({{ parts().length }})</span>
+          </label>
+
+          @if (selectedCount() > 0) {
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                {{ selectedCount() }} selected
+              </span>
+              @for (opt of bulkActionOptions(); track opt.action) {
+                <button type="button"
+                        [disabled]="bulkLoading() || actionLoading()"
+                        (click)="runBulk(opt)"
+                        class="px-3.5 py-1.5 text-xs font-bold rounded-xl shadow-sm transition-all disabled:opacity-50"
+                        [ngClass]="opt.className">
+                  {{ bulkLoading() ? 'Processing...' : opt.label + ' (' + selectedCount() + ')' }}
+                </button>
+              }
+              <button type="button"
+                      [disabled]="bulkLoading()"
+                      (click)="clearSelection()"
+                      class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-50">
+                Clear
+              </button>
+            </div>
+          }
+        </div>
+      }
       @for (group of groupedParts(); track group.jobCardId) {
         <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
           <!-- Job Card Group Header -->
           <div class="px-5 py-3.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-3">
+              @if (showSelection()) {
+                <input type="checkbox"
+                       [checked]="isGroupSelected(group)"
+                       (change)="toggleGroupSelection(group, $any($event.target).checked)"
+                       title="Select all parts in this job card"
+                       class="w-4 h-4 accent-emerald-600 rounded cursor-pointer" />
+              }
               <button type="button"
                       (click)="toggleGroup(group.jobCardId)"
                       class="w-7 h-7 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 flex items-center justify-center text-gray-600 transition-colors"
@@ -60,6 +103,9 @@ interface JobCardPartGroup {
               <table class="w-full text-left text-sm whitespace-nowrap">
                 <thead class="bg-gray-50/60 text-gray-500 font-medium border-b border-gray-200 text-xs uppercase tracking-wider">
                   <tr>
+                    @if (showSelection()) {
+                      <th class="pl-5 pr-2 py-3 w-10"></th>
+                    }
                     <th class="px-6 py-3">Part File</th>
                     <th class="px-4 py-3">Preview</th>
                     <th class="px-6 py-3">Qty</th>
@@ -71,6 +117,14 @@ interface JobCardPartGroup {
                 <tbody class="divide-y divide-gray-100">
                   @for (part of group.parts; track part.id) {
                     <tr class="hover:bg-gray-50 transition-colors">
+                      @if (showSelection()) {
+                        <td class="pl-5 pr-2 py-3.5 align-middle">
+                          <input type="checkbox"
+                                 [checked]="isPartSelected(part.id)"
+                                 (change)="togglePart(part.id, $any($event.target).checked)"
+                                 class="w-4 h-4 accent-emerald-600 rounded cursor-pointer" />
+                        </td>
+                      }
                       <td class="px-6 py-3.5 align-middle">
                         <div class="flex flex-col gap-0.5">
                           <span class="font-bold text-gray-900">{{ part.part_file_name }}</span>
@@ -182,6 +236,9 @@ interface JobCardPartGroup {
 })
 export class PartWorkflowTableComponent {
   private readonly auth = inject(AuthService);
+  private readonly partWorkflow = inject(PartWorkflowService);
+  private readonly dialogs = inject(DialogService);
+  private readonly notification = inject(NotificationService);
   readonly parts = input.required<WorkflowPart[]>();
   readonly stage = input.required<PartWorkflowStage>();
   readonly tab = input.required<string>();
@@ -192,6 +249,127 @@ export class PartWorkflowTableComponent {
   readonly zoomedPreviewUrl = signal<string | null>(null);
   readonly flowTargetPart = signal<FlowTargetPart | null>(null);
   readonly collapsedGroups = signal<Record<number, boolean>>({});
+  readonly selectedPartIds = signal<number[]>([]);
+  readonly bulkLoading = signal(false);
+
+  readonly selectedCount = computed(() => {
+    const visibleIds = new Set(this.parts().map((p) => p.id));
+    return this.selectedPartIds().filter((id) => visibleIds.has(id)).length;
+  });
+
+  readonly bulkActionOptions = computed<Array<{ action: string; label: string; className: string }>>(() => {
+    const stage = this.stage();
+    const tab = this.tab();
+    if (stage === 'cutting-qc' && tab === 'pending') {
+      return [{ action: 'pass_cutting_qc', label: 'Pass QC Selected', className: 'bg-emerald-600 hover:bg-emerald-500 text-white' }];
+    }
+    if (stage === 'bending' && tab === 'pending') {
+      return [{ action: 'start_bending', label: 'Start Bending Selected', className: 'bg-indigo-600 hover:bg-indigo-500 text-white' }];
+    }
+    if (stage === 'bending' && tab === 'in_progress') {
+      return [{ action: 'complete_bending', label: 'Complete Bending Selected', className: 'bg-emerald-600 hover:bg-emerald-500 text-white' }];
+    }
+    if (stage === 'bending-qc' && tab === 'pending') {
+      return [{ action: 'pass_bending_qc', label: 'Pass QC Selected', className: 'bg-emerald-600 hover:bg-emerald-500 text-white' }];
+    }
+    if (stage === 'extra-processes') {
+      return [
+        { action: 'start_extra_process', label: 'Start Selected', className: 'bg-indigo-600 hover:bg-indigo-500 text-white' },
+        { action: 'complete_extra_process', label: 'Complete Selected', className: 'bg-emerald-600 hover:bg-emerald-500 text-white' },
+      ];
+    }
+    if (stage === 'charges') {
+      return [{ action: 'mark_charges', label: 'Send Selected to Invoicing', className: 'bg-amber-600 hover:bg-amber-500 text-white' }];
+    }
+    if (stage === 'dispatch' && tab === 'ready_to_dispatch') {
+      return [{ action: 'mark_dispatched', label: 'Mark Dispatched Selected', className: 'bg-emerald-600 hover:bg-emerald-500 text-white' }];
+    }
+    return [];
+  });
+
+  showSelection(): boolean {
+    return this.canManage() && this.bulkActionOptions().length > 0 && this.parts().length > 0;
+  }
+
+  isPartSelected(partId: number): boolean {
+    return this.selectedPartIds().includes(partId);
+  }
+
+  togglePart(partId: number, checked: boolean): void {
+    this.selectedPartIds.update((ids) =>
+      checked ? (ids.includes(partId) ? ids : [...ids, partId]) : ids.filter((id) => id !== partId)
+    );
+  }
+
+  allPageSelected(): boolean {
+    const all = this.parts();
+    return all.length > 0 && all.every((p) => this.isPartSelected(p.id));
+  }
+
+  toggleSelectAllPage(checked: boolean): void {
+    this.selectedPartIds.set(checked ? this.parts().map((p) => p.id) : []);
+  }
+
+  isGroupSelected(group: JobCardPartGroup): boolean {
+    return group.parts.length > 0 && group.parts.every((p) => this.isPartSelected(p.id));
+  }
+
+  toggleGroupSelection(group: JobCardPartGroup, checked: boolean): void {
+    const groupIds = group.parts.map((p) => p.id);
+    this.selectedPartIds.update((ids) => {
+      if (checked) {
+        return Array.from(new Set([...ids, ...groupIds]));
+      }
+      const removeSet = new Set(groupIds);
+      return ids.filter((id) => !removeSet.has(id));
+    });
+  }
+
+  clearSelection(): void {
+    this.selectedPartIds.set([]);
+  }
+
+  runBulk(opt: { action: string; label: string }): void {
+    const visibleMap = new Map(this.parts().map((p) => [p.id, p]));
+    const ids = this.selectedPartIds().filter((id) => visibleMap.has(id));
+    if (!ids.length || this.bulkLoading()) return;
+
+    this.dialogs.confirm({
+      title: opt.label,
+      message: `Apply "${opt.label}" to ${ids.length} selected part${ids.length === 1 ? '' : 's'}?`,
+      confirmText: 'Confirm',
+      tone: 'success',
+    }).subscribe((ok) => {
+      if (!ok) return;
+      const payload: Record<string, unknown> = {};
+      if (opt.action === 'mark_charges') {
+        const unitPrices: Record<number, number> = {};
+        for (const id of ids) {
+          const part = visibleMap.get(id);
+          unitPrices[id] = Number(part?.costBreakdown?.suggestedUnitPrice ?? 0);
+        }
+        payload['unit_prices'] = unitPrices;
+      }
+
+      this.bulkLoading.set(true);
+      this.partWorkflow.runBulkAction(ids, opt.action, payload).subscribe({
+        next: (res) => {
+          this.bulkLoading.set(false);
+          this.clearSelection();
+          if (res.failed > 0) {
+            this.notification.warning(`Updated ${res.succeeded} of ${res.total} parts (${res.failed} skipped).`);
+          } else {
+            this.notification.success(`Updated ${res.succeeded} part${res.succeeded === 1 ? '' : 's'} successfully.`);
+          }
+          this.flowSaved.emit();
+        },
+        error: (err: { error?: { error?: string } }) => {
+          this.bulkLoading.set(false);
+          this.notification.error(err?.error?.error || 'Bulk action failed.');
+        },
+      });
+    });
+  }
 
   readonly groupedParts = computed<JobCardPartGroup[]>(() => {
     const groups = new Map<number, JobCardPartGroup>();

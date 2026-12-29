@@ -134,12 +134,12 @@ import { JobCostBreakdown, resolveChargeInputDimensions, resolveCuttingSizeDimen
                     <th class="text-left py-2 pr-3">Current Operation</th>
                     <th class="text-left py-2 pr-3">Status</th>
                     <th class="text-left py-2 pr-3">Invoice</th>
-                    <th *ngIf="!isAdminViewer() || canChangePartFlow()" class="text-left py-2">Action</th>
+                    <th *ngIf="hasPartActionAccess()" class="text-left py-2">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr *ngIf="!filteredParts().length">
-                    <td [attr.colspan]="(!isAdminViewer() || canChangePartFlow()) ? 8 : 7" class="py-6 text-center text-gray-500">No parts match "{{ partSearch }}".</td>
+                    <td [attr.colspan]="hasPartActionAccess() ? 8 : 7" class="py-6 text-center text-gray-500">No parts match "{{ partSearch }}".</td>
                   </tr>
                   <tr *ngFor="let part of filteredParts()" class="border-t border-gray-100 align-top">
                     <td class="py-2 pr-3 font-semibold text-gray-900">{{ part.part_file_name }}</td>
@@ -174,23 +174,23 @@ import { JobCostBreakdown, resolveChargeInputDimensions, resolveCuttingSizeDimen
                       </div>
                     </td>
                     <td class="py-2 pr-3">{{ part.tax_invoice_id ? 'Invoiced' : 'Unbilled' }}</td>
-                    <td *ngIf="!isAdminViewer() || canChangePartFlow()" class="py-2">
+                    <td *ngIf="hasPartActionAccess()" class="py-2">
                       <div class="flex flex-wrap gap-1">
                         <button *ngIf="canEditPartFlow(part)" type="button" (click)="openPartFlow(part)"
                                 class="px-2 py-1 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold">
                           Flow{{ part.extraProcesses?.length ? ' (' + part.extraProcesses.length + ')' : '' }}
                         </button>
                         <ng-container *ngIf="!isAdminViewer()">
-                          <button *ngIf="part.status === 'Cutting QC'" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'pass_cutting_qc')" class="px-2 py-1 rounded bg-emerald-600 text-white disabled:opacity-50">Pass QC</button>
-                          <button *ngIf="canRejectCuttingQc(part)" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'reject_cutting_qc')" class="px-2 py-1 rounded bg-rose-600 text-white disabled:opacity-50">Reject QC</button>
-                          <button *ngIf="canStartBending(part)" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'start_bending')" class="px-2 py-1 rounded bg-indigo-600 text-white disabled:opacity-50">Start Bending</button>
-                          <button *ngIf="canCompleteBending(part)" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'complete_bending')" class="px-2 py-1 rounded bg-blue-600 text-white disabled:opacity-50">Complete Bending</button>
-                          <button *ngIf="part.status === 'Bending QC'" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'pass_bending_qc')" class="px-2 py-1 rounded bg-emerald-600 text-white disabled:opacity-50">Pass Bend QC</button>
-                          <button *ngIf="part.status === 'Bending QC'" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'reject_bending_qc')" class="px-2 py-1 rounded bg-rose-600 text-white disabled:opacity-50">Reject Bend QC</button>
-                          <button *ngIf="canStartExtraProcess(part)" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'start_extra_process')" class="px-2 py-1 rounded bg-indigo-600 text-white disabled:opacity-50">Start {{ activeExtraProcess(part)?.process_name }}</button>
-                          <button *ngIf="canCompleteExtraProcess(part)" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'complete_extra_process')" class="px-2 py-1 rounded bg-emerald-600 text-white disabled:opacity-50">Complete {{ activeExtraProcess(part)?.process_name }}</button>
-                          <button *ngIf="part.status === 'Dispatch'" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'mark_dispatched')" class="px-2 py-1 rounded bg-cyan-600 text-white disabled:opacity-50">Dispatch</button>
-                          <button *ngIf="canInvoicePart(part)" type="button" [disabled]="partActionLoading()" (click)="invoiceSelectedParts([part.id])" class="px-2 py-1 rounded bg-amber-600 text-white disabled:opacity-50">Invoice</button>
+                          <button *ngIf="part.status === 'Cutting QC' && canManageCuttingQcParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'pass_cutting_qc')" class="px-2 py-1 rounded bg-emerald-600 text-white disabled:opacity-50">Pass QC</button>
+                          <button *ngIf="canRejectCuttingQc(part) && canManageCuttingQcParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'reject_cutting_qc')" class="px-2 py-1 rounded bg-rose-600 text-white disabled:opacity-50">Reject QC</button>
+                          <button *ngIf="canStartBending(part) && canManageBendingParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'start_bending')" class="px-2 py-1 rounded bg-indigo-600 text-white disabled:opacity-50">Start Bending</button>
+                          <button *ngIf="canCompleteBending(part) && canManageBendingParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'complete_bending')" class="px-2 py-1 rounded bg-blue-600 text-white disabled:opacity-50">Complete Bending</button>
+                          <button *ngIf="part.status === 'Bending QC' && canManageBendingQcParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'pass_bending_qc')" class="px-2 py-1 rounded bg-emerald-600 text-white disabled:opacity-50">Pass Bend QC</button>
+                          <button *ngIf="part.status === 'Bending QC' && canManageBendingQcParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'reject_bending_qc')" class="px-2 py-1 rounded bg-rose-600 text-white disabled:opacity-50">Reject Bend QC</button>
+                          <button *ngIf="canStartExtraProcess(part) && canManageExtraProcessParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'start_extra_process')" class="px-2 py-1 rounded bg-indigo-600 text-white disabled:opacity-50">Start {{ activeExtraProcess(part)?.process_name }}</button>
+                          <button *ngIf="canCompleteExtraProcess(part) && canManageExtraProcessParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'complete_extra_process')" class="px-2 py-1 rounded bg-emerald-600 text-white disabled:opacity-50">Complete {{ activeExtraProcess(part)?.process_name }}</button>
+                          <button *ngIf="part.status === 'Dispatch' && canManageDispatchParts()" type="button" [disabled]="partActionLoading()" (click)="confirmPartAction(part, 'mark_dispatched')" class="px-2 py-1 rounded bg-cyan-600 text-white disabled:opacity-50">Dispatch</button>
+                          <button *ngIf="canInvoicePart(part) && canManageInvoicingParts()" type="button" [disabled]="partActionLoading()" (click)="invoiceSelectedParts([part.id])" class="px-2 py-1 rounded bg-amber-600 text-white disabled:opacity-50">Invoice</button>
                         </ng-container>
                       </div>
                     </td>
@@ -198,13 +198,13 @@ import { JobCostBreakdown, resolveChargeInputDimensions, resolveCuttingSizeDimen
                 </tbody>
               </table>
             </div>
-            <div class="flex flex-wrap items-end gap-3">
-              <div>
-                <label class="block text-[11px] text-gray-500 mb-1">Unit price for selected invoice</label>
-                <input type="number" min="0" [(ngModel)]="partInvoicePrice" class="px-3 py-2 rounded-lg border border-gray-200 text-xs w-40" />
-              </div>
-              <button type="button" (click)="invoiceReadyParts()" class="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">
-                Combined invoice for ready parts
+            <div *ngIf="canManageInvoicingParts()" class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-100">
+              <span class="text-[11px] text-gray-500">
+                {{ readyInvoicePartsCount() }} {{ readyInvoicePartsCount() === 1 ? 'part' : 'parts' }} ready for invoicing (uses saved part charges).
+              </span>
+              <button type="button" [disabled]="partActionLoading()" (click)="invoiceReadyParts()"
+                      class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold disabled:opacity-50">
+                Combined invoice for ready parts ({{ readyInvoicePartsCount() }})
               </button>
             </div>
           </div>
@@ -2710,6 +2710,9 @@ export class JobCardDetailComponent implements OnInit {
   }
 
   partCurrentOperation(part: any): string {
+    if (part?.status === 'Pending' && this.jobCard()?.ready_for_cutting) {
+      return 'Released';
+    }
     if (part?.status === 'Extra Processes') {
       return this.activeExtraProcess(part)?.process_name || 'Extra Processes';
     }
@@ -2754,7 +2757,45 @@ export class JobCardDetailComponent implements OnInit {
     return part?.status === 'Extra Processes' && active?.status === 'In Progress';
   }
 
+  canManageCuttingQcParts(): boolean {
+    return this.auth.hasPermission('production.cutting_qc.manage');
+  }
+
+  canManageBendingParts(): boolean {
+    return this.auth.hasPermission('production.bending.manage');
+  }
+
+  canManageBendingQcParts(): boolean {
+    return this.auth.hasPermission('production.bending_qc.manage');
+  }
+
+  canManageExtraProcessParts(): boolean {
+    return this.auth.hasPermission('production.extra_processes.manage');
+  }
+
+  canManageDispatchParts(): boolean {
+    return this.auth.hasPermission('production.dispatch.manage');
+  }
+
+  canManageInvoicingParts(): boolean {
+    return this.auth.hasPermission('production.invoicing.manage');
+  }
+
+  hasPartActionAccess(): boolean {
+    if (this.canChangePartFlow()) return true;
+    if (this.isAdminViewer()) return false;
+    return this.canManageCuttingQcParts()
+      || this.canManageBendingParts()
+      || this.canManageBendingQcParts()
+      || this.canManageExtraProcessParts()
+      || this.canManageDispatchParts()
+      || this.canManageInvoicingParts();
+  }
+
   partStatusText(part: any): string {
+    if (part?.status === 'Pending' && this.jobCard()?.ready_for_cutting) {
+      return 'Released';
+    }
     if (part?.status === 'Cutting QC') {
       if (part.cutting_qc_status === 'rejected') return 'Rejected';
       if (part.cutting_qc_status === 'passed') return 'Passed';
@@ -2779,7 +2820,7 @@ export class JobCardDetailComponent implements OnInit {
     const text = this.partStatusText(part);
     if (text === 'Rejected' || text.startsWith('Rework')) return 'bg-rose-50 text-rose-700 border-rose-200';
     if (text === 'In progress' || text === 'Pending inspection' || text === 'Waiting to start') return 'bg-amber-50 text-amber-800 border-amber-200';
-    if (text === 'Ready to dispatch') return 'bg-sky-50 text-sky-700 border-sky-200';
+    if (text === 'Ready to dispatch' || text === 'Released') return 'bg-sky-50 text-sky-700 border-sky-200';
     if (text === 'Dispatched' || text === 'Passed') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     return 'bg-gray-50 text-gray-700 border-gray-200';
   }
@@ -2805,7 +2846,11 @@ export class JobCardDetailComponent implements OnInit {
   }
 
   canInvoicePart(part: any): boolean {
-    return !part?.tax_invoice_id && (part?.status === 'Dispatch' || part?.status === 'Completed');
+    return !part?.tax_invoice_id && (part?.status === 'Invoicing' || part?.status === 'Dispatch' || part?.status === 'Completed');
+  }
+
+  readyInvoicePartsCount(): number {
+    return (this.jobCard()?.parts || []).filter((part: any) => this.canInvoicePart(part)).length;
   }
 
   confirmPartAction(part: any, action: string): void {
@@ -2867,20 +2912,29 @@ export class JobCardDetailComponent implements OnInit {
 
   invoiceSelectedParts(partIds: number[]): void {
     const jobId = this.jobCard()?.id;
-    if (!jobId || !partIds.length) return;
-    if (this.partInvoicePrice == null || Number(this.partInvoicePrice) < 0) {
-      this.notification.error('Enter a unit price before invoicing.');
+    if (!jobId) return;
+    if (!partIds.length) {
+      this.notification.warning('No ready parts to invoice. Complete Charges for parts first.');
       return;
     }
-    this.api.post(`job-cards/${jobId}/parts/invoice`, {
-      part_ids: partIds,
-      unit_price: Number(this.partInvoicePrice),
-    }).subscribe({
+    const payload: Record<string, unknown> = { part_ids: partIds };
+    if (this.partInvoicePrice != null && Number(this.partInvoicePrice) > 0) {
+      payload['unit_price'] = Number(this.partInvoicePrice);
+    }
+    this.partActionLoading.set(true);
+    this.api.post(`job-cards/${jobId}/parts/invoice`, payload).subscribe({
       next: (res: any) => {
+        this.partActionLoading.set(false);
         this.notification.success(`Invoice ${res?.invoice?.invoice_number || ''} created.`);
         this.loadJobCard();
+        if (res?.invoice?.id) {
+          this.viewInvoice(res.invoice);
+        }
       },
-      error: (err) => this.notification.error(err?.error?.error || 'Failed to create invoice.'),
+      error: (err) => {
+        this.partActionLoading.set(false);
+        this.notification.error(err?.error?.error || 'Failed to create invoice.');
+      },
     });
   }
 

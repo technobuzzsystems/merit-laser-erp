@@ -63,6 +63,7 @@
           [canManage]="canManage()"
           [actionLoading]="actionLoading()"
           (action)="onPartAction($event)"
+          (flowSaved)="reload$.next()"
         />
       }
       @if (jobCards().length) {

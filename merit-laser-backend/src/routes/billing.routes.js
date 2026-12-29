@@ -77,6 +77,7 @@ router.post('/invoices/merge-job-cards/preview', authorize('production.invoicing
  *       - bearerAuth: []
  */
 router.post('/invoices/merge-job-cards', authorize('production.invoicing.manage'), billingController.mergeJobCards);
+router.post('/invoices/combine', authorize('production.invoicing.manage'), billingController.combineInvoices);
 
 /**
  * @openapi

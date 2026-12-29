@@ -50,7 +50,7 @@ export class DispatchWorkflowComponent implements OnInit, OnDestroy {
   private readonly notification = inject(NotificationService);
   private readonly dialogs = inject(DialogService);
   private readonly destroy$ = new Subject<void>();
-  private readonly reload$ = new Subject<void>();
+  readonly reload$ = new Subject<void>();
   private readonly search$ = new Subject<void>();
 
   readonly tabs = DISPATCH_TABS;

@@ -25,7 +25,7 @@ export class ChargesWorkflowComponent implements OnInit, OnDestroy {
   private readonly partWorkflow = inject(PartWorkflowService);
   private readonly notification = inject(NotificationService);
   private readonly destroy$ = new Subject<void>();
-  private readonly reload$ = new Subject<void>();
+  readonly reload$ = new Subject<void>();
   private readonly search$ = new Subject<void>();
 
   jobCards = signal<any[]>([]);

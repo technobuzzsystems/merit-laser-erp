@@ -57,16 +57,16 @@
         <div *ngIf="activeTab() === 0" class="space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div *ngIf="!isEditMode()">
-                <label class="field-label">Approved Quotation *</label>
+                <label class="field-label">Approved Quotation <span class="text-gray-400 font-normal">(Optional)</span></label>
                 <select class="erp-input"
                         [formControl]="form.controls.quotation_id"
                         (change)="onQuotationSelected(form.controls.quotation_id.value || '')">
-                  <option value="">Select approved quotation</option>
+                  <option value="">Select approved quotation (optional)</option>
                   <option *ngFor="let quote of approvedQuotations()" [value]="quote.id">
                     {{ quote.quotation_number }} · {{ quote.customer_name }}
                   </option>
                 </select>
-                <p class="text-[11px] text-gray-500 mt-1">Job Card is created only after quotation approval.</p>
+                <p class="text-[11px] text-gray-500 mt-1">Optional — select an approved quotation to auto-fill customer details, or create directly.</p>
               </div>
               <div>
                 <label class="field-label">Customer *</label>

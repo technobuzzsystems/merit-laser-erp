@@ -62,7 +62,7 @@ async function createProcessMaster(data, reqUser) {
   });
 }
 
-async function savePartFlow(jobCardId, partId, rawProcesses, syncJobCardFromParts) {
+async function savePartFlow(jobCardId, partId, rawProcesses, syncJobCardFromParts, options = {}) {
   const jobCard = await JobCard.findByPk(jobCardId);
   if (!jobCard) {
     throw Object.assign(new Error('Job Card not found'), { status: 404 });
@@ -135,11 +135,23 @@ async function savePartFlow(jobCardId, partId, rawProcesses, syncJobCardFromPart
       transaction,
     });
     const hasPending = updatedRows.some((row) => row.status !== 'Completed');
+    const skipBending = options?.skip_bending !== undefined ? Boolean(options.skip_bending) : Boolean(part.skip_bending);
 
-    if (part.status === 'Charges' && hasPending) {
-      await part.update({ status: 'Extra Processes' }, { transaction });
+    const partUpdates = {};
+    if (options?.skip_bending !== undefined) {
+      partUpdates.skip_bending = skipBending;
+    }
+
+    if (part.status === 'Bending' && skipBending) {
+      partUpdates.status = hasPending ? 'Extra Processes' : 'Charges';
+    } else if (part.status === 'Charges' && hasPending) {
+      partUpdates.status = 'Extra Processes';
     } else if (part.status === 'Extra Processes' && !hasPending) {
-      await part.update({ status: 'Charges' }, { transaction });
+      partUpdates.status = 'Charges';
+    }
+
+    if (Object.keys(partUpdates).length > 0) {
+      await part.update(partUpdates, { transaction });
     }
 
     if (typeof syncJobCardFromParts === 'function') {

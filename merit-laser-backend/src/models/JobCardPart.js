@@ -80,6 +80,11 @@ const JobCardPart = sequelize.define('JobCardPart', {
     allowNull: false,
     defaultValue: 0,
   },
+  skip_bending: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
   nc_file: {
     type: DataTypes.STRING(100),
     allowNull: true,

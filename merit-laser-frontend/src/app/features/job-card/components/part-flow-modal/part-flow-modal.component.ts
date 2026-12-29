@@ -11,6 +11,7 @@ export interface FlowTargetPart {
   placed_qty?: number;
   required_qty?: number;
   no_of_bends?: number;
+  skip_bending?: boolean;
   status: string;
   extraProcesses?: PartProcessItem[];
 }
@@ -40,7 +41,7 @@ export interface FlowTargetPart {
             <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
               <span class="px-2 py-0.5 rounded bg-white border border-emerald-200 text-gray-700">Cutting QC</span>
               <span class="text-gray-400">→</span>
-              @if ((part().no_of_bends || 0) > 0) {
+              @if ((part().no_of_bends || 0) > 0 && !skipBending()) {
                 <span class="px-2 py-0.5 rounded bg-white border border-emerald-200 text-gray-700">Bending</span>
                 <span class="text-gray-400">→</span>
                 <span class="px-2 py-0.5 rounded bg-white border border-emerald-200 text-gray-700">Bending QC</span>
@@ -57,6 +58,16 @@ export interface FlowTargetPart {
               <span class="px-2 py-0.5 rounded bg-white border border-emerald-200 text-gray-700">Dispatch</span>
             </div>
           </div>
+
+          @if ((part().no_of_bends || 0) > 0) {
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/50 text-xs font-semibold text-amber-900 cursor-pointer">
+              <input type="checkbox"
+                     [ngModel]="skipBending()"
+                     (ngModelChange)="skipBending.set(!!$event)"
+                     class="w-4 h-4 accent-amber-600 rounded" />
+              <span>Skip Bending &amp; Bending QC for this part (not required)</span>
+            </label>
+          }
 
           <!-- Available Processes -->
           <div class="space-y-2">
@@ -211,6 +222,7 @@ export class PartFlowModalComponent implements OnInit {
   readonly showCustomForm = signal(false);
   readonly creatingCustom = signal(false);
   readonly saving = signal(false);
+  readonly skipBending = signal(false);
 
   newProcessName = '';
   newProcessRate = 0;
@@ -225,6 +237,7 @@ export class PartFlowModalComponent implements OnInit {
       amount: Number(p.amount || 0),
     }));
     this.selectedProcesses.set(existing);
+    this.skipBending.set(Boolean(this.part().skip_bending));
     this.loadMasters();
   }
 
@@ -358,8 +371,9 @@ export class PartFlowModalComponent implements OnInit {
       rate_type: p.rate_type,
       remarks: p.remarks || null,
     }));
-    this.partWorkflow.savePartFlow(this.part().job_card_id, this.part().id, payload).subscribe({
+    this.partWorkflow.savePartFlow(this.part().job_card_id, this.part().id, payload, this.skipBending()).subscribe({
       next: (res) => {
+        this.part().skip_bending = this.skipBending();
         this.saving.set(false);
         this.notification.success(`Saved flow for ${this.part().part_file_name}.`);
         this.saved.emit(res.extraProcesses ?? []);

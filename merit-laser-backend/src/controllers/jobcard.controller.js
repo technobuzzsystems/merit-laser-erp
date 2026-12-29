@@ -289,8 +289,15 @@ exports.savePartFlow = asyncHandler(async (req, res) => {
       req.params.id,
       req.params.partId,
       req.body?.processes,
-      jobCardPartService.syncJobCardFromParts
+      jobCardPartService.syncJobCardFromParts,
+      { skip_bending: req.body?.skip_bending }
     );
     const parts = await jobCardPartService.listParts(req.params.id);
     res.json({ extraProcesses, parts });
+  });
+
+exports.bulkPartAction = asyncHandler(async (req, res) => {
+    const { part_ids, action, ...rest } = req.body || {};
+    const result = await jobCardPartService.bulkApplyPartAction(part_ids, action, rest, req.user);
+    res.json(result);
   });
