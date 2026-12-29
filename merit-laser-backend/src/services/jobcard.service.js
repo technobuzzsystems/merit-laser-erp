@@ -1,5 +1,6 @@
 const { JobCard, JobCardProcess, JobCardAttachment, JobCardPart, JobCardPartProcess, Customer, Drawing, ProductionReport, Quotation, User, Role, Permission, Invoice, MaterialMaster, MaterialSubCategory, JobCardSubCategory, JobCardStopLog, JobCardStageLog, QCInspection, SheetStockLedger, CustomerSheetStockLedger, JobCardReworkOrder } = require('../models');
 const jobCardPartService = require('./jobCardPart.service');
+const scrapWeightService = require('./scrapWeight.service');
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
 const {
@@ -2056,6 +2057,24 @@ async function deleteAttachment(jobCardId, attachmentId, reqUser) {
         transaction,
       });
 
+      // Clear unbilled parts extracted from the removed report so stale parts don't remain on re-upload.
+      const invoicedPartCount = await JobCardPart.count({
+        where: {
+          job_card_id: parsedJobCardId,
+          [Op.or]: [
+            { tax_invoice_id: { [Op.ne]: null } },
+            { billing_status: 'INVOICED' },
+          ],
+        },
+        transaction,
+      });
+      if (invoicedPartCount === 0) {
+        await JobCardPart.destroy({
+          where: { job_card_id: parsedJobCardId },
+          transaction,
+        });
+      }
+
       await JobCard.update({
         material_weight_kg: null,
         material_cost: null,
@@ -3413,6 +3432,12 @@ async function transitionWorkflow(id, data, reqUser) {
     await sequelize.transaction(async (transaction) => {
       if (!useScrap) {
         await consumeSheetStockForCuttingStart(jobCard, reqUser, transaction, cuttingSheets);
+      } else if (data.scrap_weight_kg && parseFloat(data.scrap_weight_kg) > 0) {
+        await scrapWeightService.deductForCuttingStart({
+          jobCard,
+          weight_kg: data.scrap_weight_kg,
+          created_by: reqUser?.id,
+        }, transaction);
       }
       await jobCard.update(updates, { transaction });
       await markReworkStarted(jobCardId, 'Cutting', transaction);
@@ -3420,6 +3445,7 @@ async function transitionWorkflow(id, data, reqUser) {
     cuttingStartMeta = {
       num_of_sheets: useScrap ? 0 : cuttingSheets,
       use_scrap: useScrap,
+      scrap_weight_kg: useScrap && data.scrap_weight_kg ? parseFloat(data.scrap_weight_kg) : 0,
       stock_source: useScrap ? 'scrap' : (jobCard.with_material ? 'customer' : 'own'),
     };
   } else if (action === WORKFLOW_ACTIONS.ROLLBACK_CUTTING) {
@@ -3429,6 +3455,10 @@ async function transitionWorkflow(id, data, reqUser) {
         created_by: reqUser?.id,
       }, transaction);
       await customerInventoryService.restoreForCuttingStart({
+        job_card_id: jobCardId,
+        created_by: reqUser?.id,
+      }, transaction);
+      await scrapWeightService.restoreForCuttingRollback({
         job_card_id: jobCardId,
         created_by: reqUser?.id,
       }, transaction);
@@ -3492,6 +3522,16 @@ async function transitionWorkflow(id, data, reqUser) {
   }
 
   if (action === WORKFLOW_ACTIONS.COMPLETE_CUTTING) {
+    try {
+      await sequelize.transaction(async (transaction) => {
+        await scrapWeightService.recordCuttingCompletionScrap({
+          jobCard,
+          created_by: reqUser?.id,
+        }, transaction);
+      });
+    } catch (scrapErr) {
+      console.error(`[ScrapWeight] Failed to record cutting completion scrap for job #${jobCardId}:`, scrapErr.message);
+    }
     if (hasParts) {
       await jobCardPartService.startPartsAfterCutting(jobCardId);
       await jobCardPartService.syncJobCardFromParts(jobCardId);

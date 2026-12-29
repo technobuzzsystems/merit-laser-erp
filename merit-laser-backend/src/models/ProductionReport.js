@@ -70,6 +70,14 @@ const ProductionReport = sequelize.define('ProductionReport', {
     type: DataTypes.DECIMAL(8, 3),
     allowNull: true,
   },
+  part_weight_kg: {
+    type: DataTypes.DECIMAL(10, 3),
+    allowNull: true,
+  },
+  total_weight_kg: {
+    type: DataTypes.DECIMAL(10, 3),
+    allowNull: true,
+  },
   cut_length_m: {
     type: DataTypes.DECIMAL(10, 3),
     allowNull: false,

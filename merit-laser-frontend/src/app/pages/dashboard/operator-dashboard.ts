@@ -686,6 +686,7 @@ export class OperatorDashboardComponent implements OnInit {
       action: 'start_cutting',
       num_of_sheets: result?.use_scrap ? undefined : (Number(result?.num_of_sheets) || 1),
       use_scrap: Boolean(result?.use_scrap),
+      ...(result?.use_scrap && result?.scrap_weight_kg ? { scrap_weight_kg: Number(result.scrap_weight_kg) } : {}),
     }).subscribe({
       next: () => {
         this.notification.success(

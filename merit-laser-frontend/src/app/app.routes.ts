@@ -415,6 +415,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/customer-inventory/customer-inventory').then(m => m.CustomerInventoryComponent)
       },
       {
+        path: 'scrap-management',
+        canActivate: [permissionGuard('inventory.scrap.manage')],
+        loadComponent: () => import('./pages/scrap-management/scrap-management').then(m => m.ScrapManagementComponent)
+      },
+      {
         path: 'units',
         canActivate: [permissionGuard('units.view')],
         loadComponent: () => import('./pages/units/units').then(m => m.UnitsComponent)

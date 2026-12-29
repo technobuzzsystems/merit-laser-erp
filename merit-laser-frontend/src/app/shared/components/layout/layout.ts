@@ -981,6 +981,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       { label: 'Material Master', path: '/materials', icon: '🧱', iconClass: '', exact: false, permission: 'materials.view' },
       { label: 'Sheet Inventory', path: '/sheet-inventory', icon: '📦', iconClass: '', exact: false, permission: 'sheet_inventory.view' },
       { label: 'Customer Inventory', path: '/customer-inventory', icon: '🗃️', iconClass: '', exact: false, permission: 'customer_inventory.view' },
+      { label: 'Scrap Management', path: '/scrap-management', icon: '♻️', iconClass: '', exact: false, permission: 'inventory.scrap.manage' },
       { label: 'Profit Analysis', path: '/profit-analysis', icon: '💰', iconClass: '', exact: false, permission: 'production.view' },
       { label: 'User Management', path: '/users', icon: '👤', iconClass: '', exact: false, permission: 'users.view' },
       { label: 'Role Management', path: '/roles', icon: '🛡️', iconClass: '', exact: false, permission: 'roles.view' },

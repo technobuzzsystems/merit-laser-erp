@@ -1,12 +1,14 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ApiService } from '../../../core/services/api.service';
 
 export type CuttingStockDialogMode = 'start' | 'rollback';
 
 export interface CuttingStartConfirm {
   num_of_sheets: number;
   use_scrap: boolean;
+  scrap_weight_kg?: number;
 }
 
 @Component({
@@ -104,9 +106,30 @@ export interface CuttingStartConfirm {
                 Admin instructed to use a fresh sheet, not scrap.
               </p>
             } @else if (useScrap) {
-              <p class="text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2">
-                This job will start using scrap. Inventory stock will not be deducted. You can still stop or hold this job later.
-              </p>
+              <div class="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-3 space-y-2.5 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-sky-900">Available Company Scrap ({{ job.material_name }} {{ job.thickness_mm }}mm)</span>
+                  <span class="font-bold text-sky-800">{{ availableScrapKg ?? 0 }} KG</span>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-sky-900 mb-1">Scrap Weight Used (KG) — optional</label>
+                  <input type="number"
+                         min="0"
+                         step="0.001"
+                         [(ngModel)]="scrapWeightUsed"
+                         placeholder="e.g. 5.5"
+                         class="w-full px-3 py-1.5 rounded-lg border border-sky-200 bg-white text-sm font-semibold text-gray-900" />
+                </div>
+                @if (hasInvalidScrapWeight) {
+                  <p class="text-rose-700 font-semibold">
+                    Entered weight ({{ scrapWeightUsed }} KG) exceeds available company scrap ({{ availableScrapKg ?? 0 }} KG).
+                  </p>
+                } @else {
+                  <p class="text-sky-800">
+                    Sheet inventory will not be deducted. If you enter KG above, it will be deducted from Company Scrap Stock.
+                  </p>
+                }
+              </div>
             } @else if (!isValidQty) {
               <p class="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
                 Enter at least 1 sheet, or check Use scrap.
@@ -186,8 +209,12 @@ export class StockStartDialogComponent implements OnChanges {
   @Output() confirmed = new EventEmitter<CuttingStartConfirm>();
   @Output() cancelled = new EventEmitter<void>();
 
+  private api = inject(ApiService);
+
   sheetsToUse: number | null = 1;
   useScrap = false;
+  availableScrapKg: number | null = null;
+  scrapWeightUsed: number | null = null;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['job'] && this.job) {
@@ -195,6 +222,22 @@ export class StockStartDialogComponent implements OnChanges {
       const available = this.availableSheets;
       this.sheetsToUse = available > 0 ? Math.min(suggested, available) : suggested;
       this.useScrap = this.requiresScrap;
+      this.scrapWeightUsed = null;
+      this.availableScrapKg = null;
+      if (this.job?.material_name && this.job?.thickness_mm != null) {
+        this.api.get<{ available_weight_kg: number }>('scrap-management/availability', {
+          material_name: this.job.material_name,
+          thickness_mm: this.job.thickness_mm,
+        }).subscribe({
+          next: (res: any) => {
+            const data = res?.data || res;
+            this.availableScrapKg = Number(data?.available_weight_kg ?? 0);
+          },
+          error: () => {
+            this.availableScrapKg = 0;
+          },
+        });
+      }
     }
   }
 
@@ -256,17 +299,28 @@ export class StockStartDialogComponent implements OnChanges {
     return this.availableSheets >= this.parsedSheets;
   }
 
+  get hasInvalidScrapWeight(): boolean {
+    if (!this.useScrap) return false;
+    const w = Number(this.scrapWeightUsed || 0);
+    if (w <= 0) return false;
+    return this.availableScrapKg !== null && w > this.availableScrapKg + 0.0001;
+  }
+
   get canConfirmStart(): boolean {
     if (this.requiresFreshSheet && this.useScrap) return false;
+    if (this.hasInvalidScrapWeight) return false;
     if (this.requiresScrap) return true;
     return this.useScrap || (this.isValidQty && this.hasEnoughStock);
   }
 
   confirm(): void {
     if (this.mode === 'start' && !this.canConfirmStart) return;
+    const finalUseScrap = this.requiresScrap ? true : (this.requiresFreshSheet ? false : this.useScrap);
+    const parsedScrapKg = Number(this.scrapWeightUsed || 0);
     this.confirmed.emit({
-      num_of_sheets: (this.requiresScrap || this.useScrap) ? 0 : this.parsedSheets,
-      use_scrap: this.requiresScrap ? true : (this.requiresFreshSheet ? false : this.useScrap),
+      num_of_sheets: finalUseScrap ? 0 : this.parsedSheets,
+      use_scrap: finalUseScrap,
+      ...(finalUseScrap && parsedScrapKg > 0 ? { scrap_weight_kg: parsedScrapKg } : {}),
     });
   }
 }

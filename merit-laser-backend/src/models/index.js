@@ -34,6 +34,8 @@ const QCInspection = require('./QCInspection');
 const SheetStock = require('./SheetStock');
 const ScrapInventory = require('./ScrapInventory');
 const ScrapInventoryLedger = require('./ScrapInventoryLedger');
+const ScrapWeightStock = require('./ScrapWeightStock');
+const ScrapWeightLedger = require('./ScrapWeightLedger');
 const SheetStockLedger = require('./SheetStockLedger');
 const CustomerSheetStock = require('./CustomerSheetStock');
 const CustomerSheetStockLedger = require('./CustomerSheetStockLedger');
@@ -348,6 +350,8 @@ module.exports = {
   SheetStock,
   ScrapInventory,
   ScrapInventoryLedger,
+  ScrapWeightStock,
+  ScrapWeightLedger,
   SheetStockLedger,
   CustomerSheetStock,
   CustomerSheetStockLedger,
@@ -444,3 +448,12 @@ Invoice.hasMany(EmailLog, { foreignKey: 'invoice_id', as: 'emailLogs' });
 EmailLog.belongsTo(Invoice, { foreignKey: 'invoice_id', as: 'invoice' });
 User.hasMany(EmailSetting, { foreignKey: 'updated_by', as: 'updatedEmailSettings' });
 EmailSetting.belongsTo(User, { foreignKey: 'updated_by', as: 'updatedByUser' });
+
+// ScrapWeightStock & ScrapWeightLedger associations
+ScrapWeightStock.belongsTo(Customer, { foreignKey: 'customer_id', as: 'customer' });
+Customer.hasMany(ScrapWeightStock, { foreignKey: 'customer_id', as: 'scrapWeightStocks' });
+ScrapWeightStock.hasMany(ScrapWeightLedger, { foreignKey: 'scrap_weight_stock_id', as: 'ledgers', onDelete: 'CASCADE' });
+ScrapWeightLedger.belongsTo(ScrapWeightStock, { foreignKey: 'scrap_weight_stock_id', as: 'stock' });
+ScrapWeightLedger.belongsTo(Customer, { foreignKey: 'customer_id', as: 'customer' });
+ScrapWeightLedger.belongsTo(JobCard, { foreignKey: 'job_card_id', as: 'jobCard' });
+ScrapWeightLedger.belongsTo(User, { foreignKey: 'created_by', as: 'createdByUser' });

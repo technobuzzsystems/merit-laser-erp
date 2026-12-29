@@ -2192,13 +2192,16 @@ export class JobCardDetailComponent implements OnInit {
       next: () => {
         const type = String(attachment.attachment_type || '').toUpperCase();
         if (type === 'PRODUCTION_REPORT' || type === 'NESTING_REPORT') {
-          // Remove file from local state immediately so charge/cost panels hide.
+          this.productionReportSyncAttempted.delete(Number(job.id));
+          // Remove file from local state immediately so charge/cost/parts panels clear.
           this.jobCard.update((current) => {
             if (!current) return current;
+            const hasInvoicedParts = (current.parts || []).some((p: any) => Boolean(p?.tax_invoice_id) || p?.billing_status === 'INVOICED');
             return {
               ...current,
               attachments: (current.attachments || []).filter((item: JobCardAttachment) => item.id !== attachment.id),
               productionReport: null,
+              parts: hasInvoicedParts ? current.parts : [],
               part_length_mm: null,
               part_width_mm: null,
               bending_cost: null,

@@ -230,6 +230,7 @@ export class CuttingWorkflowComponent implements OnInit, OnDestroy {
         : 'Job started and matching sheet stock deducted.',
       {
         use_scrap: Boolean(result?.use_scrap),
+        ...(result?.use_scrap && result?.scrap_weight_kg ? { scrap_weight_kg: Number(result.scrap_weight_kg) } : {}),
         ...(result?.use_scrap ? {} : { num_of_sheets: Number(result?.num_of_sheets) || 1 }),
       },
       () => this.closeStartDialog()
