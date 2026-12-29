@@ -164,10 +164,18 @@ async function create(data) {
     : null;
   const density = parsePositiveNumber(data.density, 'Density');
 
+  const cleanName = data.material_name.trim();
+  const existingName = await MaterialMaster.findOne({
+    where: { material_name: { [Op.iLike]: cleanName } },
+  });
+  if (existingName) {
+    throw new Error(`Material "${existingName.material_name}" already exists.`);
+  }
+
   return sequelize.transaction(async (transaction) => {
     const material = await MaterialMaster.create({
       material_code: await generateSequentialCode(MaterialMaster, 'material_code', 'MAT'),
-      material_name: data.material_name.trim(),
+      material_name: cleanName,
       material_rate: rateValue,
       density: density.value,
     }, { transaction });

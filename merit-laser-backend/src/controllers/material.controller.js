@@ -26,7 +26,8 @@ exports.create = async (req, res) => {
     const material = await materialService.create(req.body);
     res.status(201).json(material);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    const detail = error?.errors?.[0]?.message || error.message;
+    res.status(400).json({ error: detail });
   }
 };
 
@@ -38,7 +39,8 @@ exports.update = async (req, res) => {
     }
     res.json(material);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    const detail = error?.errors?.[0]?.message || error.message;
+    res.status(400).json({ error: detail });
   }
 };
 
